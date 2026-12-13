@@ -13,6 +13,8 @@ export type FeedItem = {
   congrats: { user_id: string }[];
   /** Who gave the newest photo a high five. */
   highFives: string[];
+  /** Comments on the newest photo. */
+  commentCount: number;
 };
 
 /** Who I follow (and whether it's accepted) and who follows me. */
@@ -97,12 +99,19 @@ export async function fetchCurrentSeries(userIds: string[]) {
     congrats: (congrats ?? []).filter((c) => c.series_id === s.id),
   }));
   const latestIds = rows.map((r) => r.posts[r.posts.length - 1]?.id).filter(Boolean) as string[];
-  const { data: fives } = latestIds.length
-    ? await supabase.from("high_fives").select("post_id, user_id").in("post_id", latestIds)
-    : { data: [] };
+  const [{ data: fives }, { data: comments }] = latestIds.length
+    ? await Promise.all([
+        supabase.from("high_fives").select("post_id, user_id").in("post_id", latestIds),
+        supabase.from("comments").select("post_id").in("post_id", latestIds),
+      ])
+    : [{ data: [] }, { data: [] }];
   return rows.map((r) => {
     const latest = r.posts[r.posts.length - 1]?.id;
-    return { ...r, highFives: (fives ?? []).filter((f) => f.post_id === latest).map((f) => f.user_id) };
+    return {
+      ...r,
+      highFives: (fives ?? []).filter((f) => f.post_id === latest).map((f) => f.user_id),
+      commentCount: (comments ?? []).filter((c) => c.post_id === latest).length,
+    };
   });
 }
 
@@ -160,12 +169,13 @@ export async function takeBackHighFive(me: string, postId: string) {
 
 export type Notification = {
   id: string;
-  kind: "high_five" | "congrats" | "follow_request" | "follow" | "follow_accepted";
+  kind: "high_five" | "congrats" | "follow_request" | "follow" | "follow_accepted" | "comment" | "challenge_join";
   actor_id: string;
   post_id: string | null;
   series_id: string | null;
   created_at: string;
   read_at: string | null;
+  preview: string | null;
 };
 
 export async function unreadCount(): Promise<number> {
@@ -180,17 +190,41 @@ export async function fetchNotifications() {
   const postIds = [...new Set(list.map((n) => n.post_id).filter(Boolean))] as string[];
   const [actors, { data: series }, { data: posts }] = await Promise.all([
     fetchProfiles([...new Set(list.map((n) => n.actor_id))]),
-    seriesIds.length ? supabase.from("series").select("id, name, frequency").in("id", seriesIds) : Promise.resolve({ data: [] }),
+    seriesIds.length ? supabase.from("series").select("*").in("id", seriesIds) : Promise.resolve({ data: [] }),
     postIds.length ? supabase.from("posts").select("id, day_number, local_date").in("id", postIds) : Promise.resolve({ data: [] }),
   ]);
   return {
     list,
     actors,
-    series: new Map((series ?? []).map((s: { id: string; name: string; frequency: string }) => [s.id, s])),
+    series: new Map((series ?? []).map((s: { id: string; name: string; frequency: string; challenge_id: string | null }) => [s.id, s])),
     posts: new Map((posts ?? []).map((p: { id: string; day_number: number; local_date: string }) => [p.id, p])),
   };
 }
 
 export async function markAllRead() {
   await supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
+}
+
+export type Comment = { id: string; post_id: string; user_id: string; body: string; created_at: string };
+
+export async function fetchComments(postId: string) {
+  const { data } = await supabase.from("comments").select("*").eq("post_id", postId).order("created_at");
+  const list = (data as Comment[]) ?? [];
+  const people = await fetchProfiles([...new Set(list.map((c) => c.user_id))]);
+  return { list, people };
+}
+
+export async function addComment(postId: string, body: string) {
+  const { data, error } = await supabase.from("comments").insert({ post_id: postId, body: body.trim() }).select().single();
+  if (error) throw error;
+  return data as Comment;
+}
+
+export async function deleteComment(id: string) {
+  await supabase.from("comments").delete().eq("id", id);
+}
+
+export async function fetchHighFives(postId: string) {
+  const { data } = await supabase.from("high_fives").select("user_id").eq("post_id", postId);
+  return (data ?? []).map((r) => r.user_id as string);
 }

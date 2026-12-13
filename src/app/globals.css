@@ -73,3 +73,10 @@ input:-webkit-autofill:focus {
 input::-ms-reveal {
   display: none;
 }
+
+/* Fixed bars at the bottom of the screen. --bar-lift is set by ViewportFix:
+   in iPhone Safari (iOS 26) a bottom: 0 bar can start out hidden behind
+   Safari's floating address bar, so we lift it by the hidden amount. */
+.bottom-bar {
+  bottom: var(--bar-lift, 0px);
+}

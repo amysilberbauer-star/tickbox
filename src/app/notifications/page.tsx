@@ -42,7 +42,7 @@ function Notifications() {
           <Spinner />
         ) : data.list.length === 0 ? (
           <p className="py-16 text-center text-sm text-muted">
-            Nothing yet. When friends give you a high five or congratulate you, it shows up here.
+            Nothing yet. When friends give you a high five, comment or congratulate you, it shows up here.
           </p>
         ) : (
           data.list.map((n) => {
@@ -73,6 +73,16 @@ function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }
     case "congrats":
       text = <>congratulated you on finishing {seriesName ?? "your series"} 🎉</>;
       if (n.series_id) href = `/series/${n.series_id}/complete`;
+      break;
+    case "comment":
+      text = <>commented: {n.preview}</>;
+      if (seriesName && post)
+        sub = `${seriesName} · ${series?.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number}`}`;
+      if (n.series_id) href = `/series/${n.series_id}`;
+      break;
+    case "challenge_join":
+      text = <>joined your challenge{seriesName ? ` “${seriesName}”` : ""} 💪</>;
+      href = series?.challenge_id ? `/challenge/${series.challenge_id}` : n.series_id ? `/series/${n.series_id}` : href;
       break;
     case "follow_request":
       text = <>wants to follow you</>;

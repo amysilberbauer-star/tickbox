@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
-import type { Post, Series } from "@/lib/types";
+import type { Post, Profile, Series } from "@/lib/types";
+import { fetchProfiles } from "@/lib/social";
+import { PhotoSheet } from "@/components/PhotoSheet";
 import { addDays, dateRange, shortDate, startsLabel } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
 import { seriesProgress, weekIndex } from "@/lib/progress";
@@ -31,6 +33,13 @@ function SeriesDetail() {
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [endError, setEndError] = useState("");
+  const [open, setOpen] = useState<Post | null>(null);
+  const [owner, setOwner] = useState<Profile | null>(null);
+  const ownerId = series?.user_id;
+  useEffect(() => {
+    if (!ownerId) return;
+    fetchProfiles([ownerId]).then((m) => setOwner(m.get(ownerId) ?? null));
+  }, [ownerId]);
 
   if (loading) return <Spinner />;
   if (missing || !series)
@@ -59,11 +68,13 @@ function SeriesDetail() {
 
   // Tiles: posted days, then today's slot, then the days still to come.
   const tiles: React.ReactNode[] = posts.map((post) => (
-    <PhotoTile key={post.id} url={urls[post.photo_path]} label={`Day ${post.day_number} · ${shortDate(post.local_date)}`}>
-      <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-black">
-        <Icon.Check size={12} />
-      </span>
-    </PhotoTile>
+    <button key={post.id} onClick={() => setOpen(post)} aria-label={`Open Day ${post.day_number} photo`} className="block text-left">
+      <PhotoTile url={urls[post.photo_path]} label={`Day ${post.day_number} · ${shortDate(post.local_date)}`}>
+        <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-black">
+          <Icon.Check size={12} />
+        </span>
+      </PhotoTile>
+    </button>
   ));
   if (active) {
     for (let d = p.done + 1; d <= p.total; d++) {
@@ -133,6 +144,21 @@ function SeriesDetail() {
           </div>
         </div>
 
+        {series.challenge_id && (
+          <Link
+            href={`/challenge/${series.challenge_id}`}
+            className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-4 py-3"
+          >
+            <span className="text-xl" aria-hidden>
+              💪
+            </span>
+            <span className="flex-1 text-sm">
+              <b>Group challenge.</b> See everyone&apos;s progress{mine ? " and invite friends" : ""}.
+            </span>
+            <Icon.Chevron />
+          </Link>
+        )}
+
         {active && mine && <ReminderPrompt time={series.reminder_time} />}
 
         {active && mine && p.upcoming && (
@@ -155,7 +181,7 @@ function SeriesDetail() {
         )}
 
         {p.weekly ? (
-          <WeeklyGrid series={series} posts={posts} urls={urls} canPostToday={p.canPost && mine} />
+          <WeeklyGrid series={series} posts={posts} urls={urls} canPostToday={p.canPost && mine} onOpen={setOpen} />
         ) : (
           <div className="grid grid-cols-3 gap-2.5">{tiles}</div>
         )}
@@ -189,12 +215,12 @@ function SeriesDetail() {
       </div>
 
       {active && mine && p.canPost && (
-        <div className="pointer-events-none safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
+        <div className="pointer-events-none safe-bottom bottom-bar fixed inset-x-0 mx-auto w-full max-w-md bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
           <ButtonLink href={`/series/${series.id}/post`}>{p.weekly ? "Post today's photo" : `Post Day ${p.done + 1} photo`}</ButtonLink>
         </div>
       )}
       {!(active && mine && p.canPost) && (
-        <div className="pointer-events-none safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md space-y-2 bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
+        <div className="pointer-events-none safe-bottom bottom-bar fixed inset-x-0 mx-auto w-full max-w-md space-y-2 bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
           {!active && series.status === "ended_early" && mine && (
             <button onClick={() => router.push("/new")} className="w-full py-1 text-center text-sm font-semibold text-accent">
               Start a new series
@@ -205,6 +231,16 @@ function SeriesDetail() {
           </ButtonLink>
         </div>
       )}
+      {open && owner && session && (
+        <PhotoSheet
+          post={open}
+          series={series}
+          owner={owner}
+          me={session.user.id}
+          url={urls[open.photo_path]}
+          onClose={() => setOpen(null)}
+        />
+      )}
     </main>
   );
 }
@@ -214,11 +250,13 @@ function WeeklyGrid({
   posts,
   urls,
   canPostToday,
+  onOpen,
 }: {
   series: Series;
   posts: Post[];
   urls: Record<string, string>;
   canPostToday: boolean;
+  onOpen: (post: Post) => void;
 }) {
   const p = seriesProgress(series, posts);
   const byWeek = new Map<number, Post[]>();
@@ -258,11 +296,13 @@ function WeeklyGrid({
                 const post = list[i];
                 if (post)
                   return (
-                    <PhotoTile key={post.id} url={urls[post.photo_path]} label={shortDate(post.local_date)}>
-                      <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-black">
-                        <Icon.Check size={12} />
-                      </span>
-                    </PhotoTile>
+                    <button key={post.id} onClick={() => onOpen(post)} aria-label={`Open ${shortDate(post.local_date)} photo`} className="block text-left">
+                      <PhotoTile url={urls[post.photo_path]} label={shortDate(post.local_date)}>
+                        <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-black">
+                          <Icon.Check size={12} />
+                        </span>
+                      </PhotoTile>
+                    </button>
                   );
                 if (isCurrent && i === list.length && canPostToday)
                   return (

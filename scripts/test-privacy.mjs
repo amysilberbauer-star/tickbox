@@ -101,6 +101,37 @@ check("cannot rewrite a notification", !!(await amy.c.from("notifications").upda
 await bo.c.from("high_fives").delete().eq("post_id", p1.data.id);
 check("taking back a high five removes the notification", (await notes(amy, "high_five")).length === 0);
 
+// --- Comments
+check("follower can comment", !(await bo.c.from("comments").insert({ post_id: p1.data.id, body: "Nice run!" })).error);
+check("owner gets a comment notification", (await notes(amy, "comment"))[0]?.preview === "Nice run!");
+check("stranger cannot comment on a private photo", !!(await cy.c.from("comments").insert({ post_id: p1.data.id, body: "hi" })).error);
+check("stranger cannot read comments on a private photo", ((await cy.c.from("comments").select("*").eq("post_id", p1.data.id)).data ?? []).length === 0);
+check("empty comment refused", !!(await bo.c.from("comments").insert({ post_id: p1.data.id, body: "   " })).error);
+const cm = (await amy.c.from("comments").select("id").eq("post_id", p1.data.id)).data?.[0];
+check("photo owner can delete a comment on their photo", ((await amy.c.from("comments").delete().eq("id", cm.id).select()).data ?? []).length === 1);
+
+// --- Profile stats
+const st = (await bo.c.rpc("profile_stats", { target: amy.id })).data?.[0];
+check("follower sees totals only", st && st.total_photos >= 1 && "longest_streak" in st);
+check("stranger gets no stats for a private account", ((await cy.c.rpc("profile_stats", { target: amy.id })).data ?? []).length === 0);
+
+// --- Group challenges
+const { data: ch } = await amy.c.from("challenges").insert({ name: "December run club", total_days: 7, start_date: sql(`select current_date`) }).select().single();
+check("challenge created with invite code", !!ch?.invite_code);
+const { data: own } = await amy.c.from("series").insert({ name: "x", total_days: 99, timezone: "UTC", challenge_id: ch.id }).select().single();
+check("creator's series copies the challenge settings", own?.name === "December run club" && own?.total_days === 7);
+check("cannot add yourself to a challenge without the link flow", !!(await cy.c.from("series").insert({ name: "x", total_days: 7, timezone: "UTC", challenge_id: ch.id })).error);
+check("stranger can't see the challenge before joining", ((await cy.c.from("challenges").select("id").eq("id", ch.id)).data ?? []).length === 0);
+check("invite preview works", (await cy.c.rpc("challenge_preview", { code: ch.invite_code })).data?.[0]?.name === "December run club");
+const j = await cy.c.rpc("join_challenge", { code: ch.invite_code, tz: "UTC", remind: "07:00", why: "" });
+check("joining by code creates your series", !!j.data && !j.error);
+check("joining twice returns the same series", (await cy.c.rpc("join_challenge", { code: ch.invite_code, tz: "UTC", remind: "07:00", why: "" })).data === j.data);
+check("member sees other members' challenge series", await seenBy(cy, own.id));
+check("member sees challenge photos", (await post(amy, own.id)).data && (await postsSeenBy(cy, own.id)) === 1);
+check("member still can't see the creator's other private series", !(await seenBy(cy, s1.id)));
+check("creator notified when someone joins", (await notes(amy, "challenge_join")).length === 1);
+check("bad invite code refused", !!(await cy.c.rpc("join_challenge", { code: "nope", tz: "UTC", remind: "07:00", why: "" })).error);
+
 // --- Public account: visible to signed-in users
 const { data: bs } = await bo.c.from("series").insert({ name: "Walk", total_days: 14, timezone: "UTC" }).select().single();
 check("public account's current series visible to signed-in users", await seenBy(cy, bs.id));

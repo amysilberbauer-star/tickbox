@@ -1,0 +1,194 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element */
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { shortDate } from "@/lib/dates";
+import {
+  addComment,
+  deleteComment,
+  fetchComments,
+  fetchHighFives,
+  giveHighFive,
+  takeBackHighFive,
+  type Comment,
+} from "@/lib/social";
+import type { Post, Profile, Series } from "@/lib/types";
+import { Avatar, Icon, cx } from "./ui";
+
+/** Full-screen view of one photo with its high fives and comments. */
+export function PhotoSheet({
+  post,
+  series,
+  owner,
+  me,
+  url,
+  onClose,
+  onChange,
+}: {
+  post: Post;
+  series: Series;
+  owner: Profile;
+  me: string;
+  url?: string;
+  onClose: () => void;
+  onChange?: (counts: { highFives: string[]; comments: number }) => void;
+}) {
+  const [comments, setComments] = useState<Comment[] | null>(null);
+  const [people, setPeople] = useState<Map<string, Profile>>(new Map());
+  const [fives, setFives] = useState<string[]>([]);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const listEnd = useRef<HTMLDivElement>(null);
+  const isMine = owner.id === me;
+  const { profile } = useAuth();
+
+  useEffect(() => {
+    let live = true;
+    Promise.all([fetchComments(post.id), fetchHighFives(post.id)]).then(([c, f]) => {
+      if (!live) return;
+      setComments(c.list);
+      setPeople(c.people);
+      setFives(f);
+    });
+    return () => {
+      live = false;
+    };
+  }, [post.id]);
+
+  useEffect(() => {
+    if (comments) onChange?.({ highFives: fives, comments: comments.length });
+  }, [comments, fives, onChange]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!text.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const c = await addComment(post.id, text);
+      setComments((list) => [...(list ?? []), c]);
+      if (profile) setPeople((m) => new Map(m).set(profile.id, profile));
+      setText("");
+      setTimeout(() => listEnd.current?.scrollIntoView({ behavior: "smooth" }), 50);
+    } catch {
+      setError("Couldn't post your comment. Try again.");
+    }
+    setBusy(false);
+  }
+
+  async function toggleFive() {
+    if (fives.includes(me)) {
+      setFives((f) => f.filter((id) => id !== me));
+      await takeBackHighFive(me, post.id);
+    } else {
+      setFives((f) => [...f, me]);
+      await giveHighFive(post.id).catch(() => setFives((f) => f.filter((id) => id !== me)));
+    }
+  }
+
+  const label = series.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number} · ${shortDate(post.local_date)}`;
+
+  return (
+    <div className="fixed inset-0 z-50 mx-auto flex max-w-md flex-col bg-black" role="dialog" aria-modal="true" aria-label="Photo">
+      <header className="safe-top flex items-center gap-3 px-4 pb-2">
+        <button aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-card-2">
+          <Icon.Close />
+        </button>
+        <Link href={`/u/${owner.username}`} className="flex min-w-0 flex-1 items-center gap-2">
+          <Avatar name={owner.display_name} size={28} />
+          <div className="min-w-0">
+            <div className="truncate text-sm font-semibold">{owner.display_name}</div>
+            <div className="truncate text-xs text-muted">
+              {series.name} · {label}
+            </div>
+          </div>
+        </Link>
+      </header>
+
+      <div className="flex-1 overflow-y-auto">
+        <div className="relative mx-4 aspect-[3/4] overflow-hidden rounded-3xl bg-card-2">
+          {url && <img src={url} alt={`${series.name} ${label}`} className="absolute inset-0 h-full w-full object-cover" />}
+        </div>
+        <div className="space-y-3 px-4 py-3">
+          {post.caption && <p className="text-[15px]">{post.caption}</p>}
+          <div className="flex items-center gap-3">
+            {!isMine && (
+              <button
+                onClick={toggleFive}
+                aria-pressed={fives.includes(me)}
+                className={cx(
+                  "flex h-10 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold",
+                  fives.includes(me) ? "border-accent bg-accent text-black" : "border-line",
+                )}
+              >
+                <span aria-hidden>🙌</span> {fives.includes(me) ? "High fived" : "High five"}
+              </button>
+            )}
+            {fives.length > 0 && (
+              <span className="text-sm text-muted">
+                {fives.length} high {fives.length === 1 ? "five" : "fives"}
+              </span>
+            )}
+          </div>
+
+          <h2 className="pt-2 text-[13px] font-medium text-muted">
+            Comments{comments && comments.length ? ` · ${comments.length}` : ""}
+          </h2>
+          {comments === null ? null : comments.length === 0 ? (
+            <p className="text-sm text-muted">No comments yet. Say something encouraging!</p>
+          ) : (
+            comments.map((c) => {
+              const who = people.get(c.user_id);
+              const canDelete = c.user_id === me || isMine;
+              return (
+                <div key={c.id} className="flex gap-2.5">
+                  <Avatar name={who?.display_name ?? "?"} size={30} />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm leading-snug">
+                      <b>{who?.display_name ?? "Someone"}</b> {c.body}
+                    </p>
+                    {canDelete && (
+                      <button
+                        onClick={async () => {
+                          await deleteComment(c.id);
+                          setComments((list) => (list ?? []).filter((x) => x.id !== c.id));
+                        }}
+                        className="mt-0.5 text-xs text-muted"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+          <div ref={listEnd} />
+        </div>
+      </div>
+
+      <form onSubmit={send} className="safe-bottom border-t border-line bg-black px-4 pt-3">
+        {error && <p className="mb-2 text-xs text-danger">{error}</p>}
+        <div className="flex items-center gap-2">
+          <input
+            value={text}
+            onChange={(e) => setText(e.target.value.slice(0, 200))}
+            placeholder="Add a comment…"
+            aria-label="Add a comment"
+            className="h-11 min-w-0 flex-1 rounded-full border border-line bg-card px-4 text-[16px] outline-none placeholder:text-muted focus:border-accent"
+          />
+          <button
+            type="submit"
+            disabled={busy || !text.trim()}
+            className="h-11 shrink-0 rounded-full bg-accent px-4 text-sm font-semibold text-black disabled:opacity-40"
+          >
+            Post
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

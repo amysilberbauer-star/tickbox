@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { congratulate, fetchFeed, giveHighFive, takeBackHighFive, uncongratulate, unreadCount, type FeedItem } from "@/lib/social";
 import { usePhotoUrls } from "@/lib/photos";
 import { headingLabel, progressLabel, seriesProgress } from "@/lib/progress";
 import { shortDate, startsLabel } from "@/lib/dates";
 import { PhotoTile } from "./Photo";
+import { PhotoSheet } from "./PhotoSheet";
+import type { Post } from "@/lib/types";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
 
 type Item = FeedItem;
@@ -84,12 +86,12 @@ export function Feed() {
       </div>
 
       {note && (
-        <div className="fixed inset-x-0 bottom-28 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-card-2 px-4 py-2 text-center text-sm">
+        <div className="fixed inset-x-0 bottom-[calc(7rem+var(--bar-lift,0px))] z-20 mx-auto w-fit max-w-[90%] rounded-full bg-card-2 px-4 py-2 text-center text-sm">
           {note}
         </div>
       )}
 
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-10 mx-auto w-full max-w-md border-t border-line bg-black/90 backdrop-blur">
+      <nav className="safe-bottom bottom-bar fixed inset-x-0 z-10 mx-auto w-full max-w-md border-t border-line bg-black/90 backdrop-blur">
         <div className="flex items-center justify-around pt-2">
           <Link href="/friends" className="flex w-20 flex-col items-center gap-1 text-[11px] text-white/80">
             <Icon.AddUser />
@@ -169,6 +171,16 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   const [fives, setFives] = useState(item.highFives ?? []);
   const fived = fives.includes(me);
   const [pop, setPop] = useState(false);
+  const [comments, setComments] = useState(item.commentCount ?? 0);
+  const [open, setOpen] = useState<Post | null>(null);
+  const onSheetChange = useCallback(
+    (c: { highFives: string[]; comments: number }) => {
+      if (open?.id !== latest?.id) return;
+      setFives(c.highFives);
+      setComments(c.comments);
+    },
+    [open, latest],
+  );
   async function toggleFive() {
     if (!latest) return;
     if (fived) {
@@ -224,6 +236,11 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
       <Link href={`/series/${series.id}`} className="mt-2 block px-5 text-2xl font-bold tracking-tight">
         {headingLabel(series, progress)}
       </Link>
+      {series.challenge_id && (
+        <Link href={`/challenge/${series.challenge_id}`} className="mx-5 mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-accent">
+          💪 Group challenge <Icon.Chevron />
+        </Link>
+      )}
 
       <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-5">
         {posts.length === 0 && progress.upcoming && (
@@ -254,7 +271,13 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
         {posts.map((p) => {
           const isLatest = p.id === latest?.id;
           return (
-            <div key={p.id} data-latest={isLatest || undefined} className={cx("shrink-0 snap-center", isLatest ? "w-[40%]" : "w-[26%]")}>
+            <button
+              key={p.id}
+              onClick={() => setOpen(p)}
+              aria-label={`Open ${progress.weekly ? shortDate(p.local_date) : `Day ${p.day_number}`} photo`}
+              data-latest={isLatest || undefined}
+              className={cx("block shrink-0 snap-center text-left", isLatest ? "w-[40%]" : "w-[26%]")}
+            >
               <PhotoTile url={urls[p.photo_path]} label={progress.weekly ? shortDate(p.local_date) : `Day ${p.day_number}`} className={isLatest ? "border-2 border-accent" : ""}>
                 {isLatest && (
                   <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black">
@@ -262,7 +285,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
                   </span>
                 )}
               </PhotoTile>
-            </div>
+            </button>
           );
         })}
         {done ? (
@@ -312,6 +335,16 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
               {fived ? "High fived" : "High five"}
             </button>
           )}
+          <button
+            onClick={() => setOpen(latest)}
+            aria-label={comments ? `${comments} comments` : "Comment"}
+            className="flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-sm font-semibold transition active:scale-95"
+          >
+            <span className="text-base leading-none" aria-hidden>
+              💬
+            </span>
+            {comments || "Comment"}
+          </button>
           {fives.length > 0 && (
             <span className="text-sm text-muted">
               {isMine && "🙌 "}
@@ -319,6 +352,17 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
             </span>
           )}
         </div>
+      )}
+      {open && (
+        <PhotoSheet
+          post={open}
+          series={series}
+          owner={owner}
+          me={me}
+          url={urls[open.photo_path]}
+          onClose={() => setOpen(null)}
+          onChange={onSheetChange}
+        />
       )}
     </article>
   );

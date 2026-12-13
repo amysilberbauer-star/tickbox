@@ -141,7 +141,7 @@ export function headingLabel(series: Series, p: Progress): string {
 }
 
 /** "Every day for 7 days" or "3 times a week for 4 weeks". */
-export function scheduleLabel(series: Series): string {
+export function scheduleLabel(series: Pick<Series, "frequency" | "per_week" | "total_days">): string {
   if (series.frequency !== "weekly") return `${series.total_days} days`;
   const weeks = Math.ceil(series.total_days / series.per_week);
   return `${series.per_week}× a week · ${weeks} ${weeks === 1 ? "week" : "weeks"}`;

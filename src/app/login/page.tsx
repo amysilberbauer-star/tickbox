@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { takeNext } from "@/lib/challenges";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button, ErrorText, Field, Header, PasswordField } from "@/components/ui";
@@ -20,7 +21,7 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) setError(error.message === "Invalid login credentials" ? "That email and password don't match." : error.message);
-    else router.replace("/");
+    else router.replace(takeNext());
   }
 
   return (

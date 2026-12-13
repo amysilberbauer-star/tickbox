@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { takeNext } from "@/lib/challenges";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Button, ErrorText, Field, Header, PasswordField, Label, cx } from "@/components/ui";
@@ -49,7 +50,7 @@ export default function SignupPage() {
       setError(error.message);
       return;
     }
-    if (data.session) router.replace("/");
+    if (data.session) router.replace(takeNext());
     else setCheckEmail(true);
   }
 

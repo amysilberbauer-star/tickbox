@@ -49,6 +49,7 @@ function UserProfile({ username, me }: { username: string; me: string }) {
   const [status, setStatus] = useState<FollowStatus>("none");
   const [items, setItems] = useState<FeedItem[]>([]);
   const [version, setVersion] = useState(0);
+  const [stats, setStats] = useState<Stats | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -59,8 +60,13 @@ function UserProfile({ username, me }: { username: string; me: string }) {
         if (live) setPerson(null);
         return;
       }
-      const [{ following }, rows] = await Promise.all([fetchFollows(me), fetchCurrentSeries([p.id])]);
+      const [{ following }, rows, { data: st }] = await Promise.all([
+        fetchFollows(me),
+        fetchCurrentSeries([p.id]),
+        supabase.rpc("profile_stats", { target: p.id }),
+      ]);
       if (!live) return;
+      setStats(((st as Stats[] | null) ?? [])[0] ?? null);
       setPerson(p);
       setStatus(following.get(p.id) ?? "none");
       setItems(rows.map((r) => ({ ...r, owner: p })));
@@ -107,6 +113,13 @@ function UserProfile({ username, me }: { username: string; me: string }) {
           />
         </div>
       )}
+      {canSee && stats && (
+        <div className="mt-4 grid grid-cols-3 gap-2 px-5">
+          <Stat value={stats.series_finished} label="series finished" />
+          <Stat value={stats.longest_streak} label="longest streak" unit={stats.longest_streak === 1 ? "day" : "days"} />
+          <Stat value={stats.total_photos} label={stats.total_photos === 1 ? "photo" : "photos"} />
+        </div>
+      )}
       <div className="mt-4 flex-1 border-t border-line pb-10">
         {!canSee ? (
           <p className="px-5 py-10 text-center text-sm text-muted">
@@ -121,5 +134,19 @@ function UserProfile({ username, me }: { username: string; me: string }) {
         )}
       </div>
     </main>
+  );
+}
+
+type Stats = { series_finished: number; longest_streak: number; total_photos: number };
+
+function Stat({ value, label, unit }: { value: number; label: string; unit?: string }) {
+  return (
+    <div className="rounded-2xl border border-line bg-card px-2 py-3 text-center">
+      <div className="text-2xl font-bold text-accent">
+        {value}
+        {unit && <span className="ml-1 text-sm font-semibold">{unit}</span>}
+      </div>
+      <div className="mt-0.5 text-[11px] leading-tight text-muted">{label}</div>
+    </div>
   );
 }

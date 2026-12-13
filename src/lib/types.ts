@@ -19,6 +19,7 @@ export type Series = {
   timezone: string;
   start_date: string;
   grace_days: number;
+  challenge_id: string | null;
   /** "daily": a photo every day. "weekly": per_week photos a week. */
   frequency: "daily" | "weekly";
   per_week: number;

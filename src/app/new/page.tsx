@@ -41,6 +41,7 @@ function NewSeries() {
   const [startChoice, setStartChoice] = useState<"today" | "tomorrow" | "pick">("today");
   const [pickDate, setPickDate] = useState(() => addDays(todayIn(localTimeZone()), 2));
   const startDate = startChoice === "today" ? today : startChoice === "tomorrow" ? tomorrow : pickDate;
+  const [group, setGroup] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -53,9 +54,30 @@ function NewSeries() {
     e.preventDefault();
     setBusy(true);
     setError("");
+    let challengeId: string | null = null;
+    if (group) {
+      const { data: c, error: cErr } = await supabase
+        .from("challenges")
+        .insert({
+          name: name.trim(),
+          total_days: weekly ? perWeek * weeks : days,
+          frequency: weekly ? "weekly" : "daily",
+          per_week: weekly ? perWeek : 7,
+          start_date: startDate,
+        })
+        .select("id")
+        .single();
+      if (cErr) {
+        setBusy(false);
+        setError(cErr.message);
+        return;
+      }
+      challengeId = c.id;
+    }
     const { data, error } = await supabase
       .from("series")
       .insert({
+        ...(challengeId ? { challenge_id: challengeId } : {}),
         name: name.trim(),
         total_days: weekly ? perWeek * weeks : days,
         frequency: weekly ? "weekly" : "daily",
@@ -70,7 +92,7 @@ function NewSeries() {
       .single();
     setBusy(false);
     if (error) setError(error.message);
-    else router.replace(`/series/${data.id}`);
+    else router.replace(challengeId ? `/challenge/${challengeId}` : `/series/${data.id}`);
   }
 
   return (
@@ -216,6 +238,14 @@ function NewSeries() {
           <Toggle checked={nudge} onChange={setNudge} label="Evening nudge" />
         </div>
 
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3">
+          <div className="flex-1">
+            <div className="text-[15px] font-semibold">Group challenge</div>
+            <div className="text-xs text-muted">Invite friends with a link and see everyone&apos;s progress side by side</div>
+          </div>
+          <Toggle checked={group} onChange={setGroup} label="Group challenge" />
+        </div>
+
         <p className="text-xs text-muted">
           {weekly
             ? "One photo a day at most. You get 1 grace week: fall short one week and the series runs an extra week, fall short a second time and it ends early."
@@ -224,7 +254,7 @@ function NewSeries() {
 
         <ErrorText>{error}</ErrorText>
         <Button type="submit" disabled={busy || !name.trim()} className="mt-auto mb-2">
-          {busy ? "Starting…" : "Start series"}
+          {busy ? "Starting…" : group ? "Start challenge" : "Start series"}
         </Button>
       </form>
     </main>
