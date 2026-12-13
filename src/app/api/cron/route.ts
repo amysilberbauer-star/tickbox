@@ -1,6 +1,18 @@
 import * as webpush from "web-push";
 import { adminClient } from "@/lib/server/admin";
 
+// Phone alerts may only go to the real push services of Apple, Google,
+// Mozilla and Microsoft, never to an address someone typed in.
+const PUSH_HOSTS = [/\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.mozilla\.com$/, /\.mozaws\.net$/, /\.notify\.windows\.com$/];
+function isPushService(endpoint: string) {
+  try {
+    const u = new URL(endpoint);
+    return u.protocol === "https:" && PUSH_HOSTS.some((h) => h.test(u.hostname));
+  } catch {
+    return false;
+  }
+}
+
 // Called every 5 minutes by the scheduled job in Supabase. Sends reminders
 // that are due and phone alerts for new in-app notifications.
 export async function POST(request: Request) {
@@ -36,13 +48,14 @@ export async function POST(request: Request) {
   if (!messages.length) return Response.json({ sent: 0 });
 
   const userIds = [...new Set(messages.map((m) => m.user_id))];
-  const { data: subs } = await db.from("push_subscriptions").select("*").in("user_id", userIds);
+  const { data: all } = await db.from("push_subscriptions").select("*").in("user_id", userIds);
+  const subs = (all ?? []).filter((s) => isPushService(s.endpoint));
 
   let sent = 0;
   const gone: string[] = [];
   await Promise.all(
     messages.flatMap((m) =>
-      (subs ?? [])
+      subs
         .filter((s) => s.user_id === m.user_id)
         .map(async (s) => {
           try {

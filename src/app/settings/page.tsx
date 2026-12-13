@@ -148,6 +148,9 @@ function Settings() {
             />
           </Link>
           <Row title="Past series" body="Only you can ever see your past series" right={<Icon.Check />} />
+          <Link href="/blocked" className="block">
+            <Row title="Blocked people" body="They can't see you, follow you, comment or join your groups" right={<Icon.Chevron />} />
+          </Link>
         </Section>
 
         <Section title="Notifications">

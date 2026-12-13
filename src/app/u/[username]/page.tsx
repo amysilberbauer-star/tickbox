@@ -3,7 +3,7 @@
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { fetchCurrentSeries, fetchFollows, type FeedItem, type FollowStatus } from "@/lib/social";
+import { blockUser, fetchCurrentSeries, fetchFollows, iBlocked, unblockUser, type FeedItem, type FollowStatus } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
 import { FeedCard } from "@/components/Feed";
@@ -50,6 +50,9 @@ function UserProfile({ username, me }: { username: string; me: string }) {
   const [items, setItems] = useState<FeedItem[]>([]);
   const [version, setVersion] = useState(0);
   const [stats, setStats] = useState<Stats | null>(null);
+  const [blocked, setBlocked] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [confirmBlock, setConfirmBlock] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -60,13 +63,15 @@ function UserProfile({ username, me }: { username: string; me: string }) {
         if (live) setPerson(null);
         return;
       }
-      const [{ following }, rows, { data: st }] = await Promise.all([
+      const [{ following }, rows, { data: st }, b] = await Promise.all([
         fetchFollows(me),
         fetchCurrentSeries([p.id]),
         supabase.rpc("profile_stats", { target: p.id }),
+        p.id === me ? Promise.resolve(false) : iBlocked(p.id),
       ]);
       if (!live) return;
       setStats(((st as Stats[] | null) ?? [])[0] ?? null);
+      setBlocked(b);
       setPerson(p);
       setStatus(following.get(p.id) ?? "none");
       setItems(rows.map((r) => ({ ...r, owner: p })));
@@ -86,11 +91,80 @@ function UserProfile({ username, me }: { username: string; me: string }) {
     );
 
   const isMe = person.id === me;
-  const canSee = isMe || !person.is_private || status === "accepted";
+  const canSee = !blocked && (isMe || !person.is_private || status === "accepted");
+
+  async function doBlock() {
+    await blockUser(person!.id);
+    setConfirmBlock(false);
+    setBlocked(true);
+    setStatus("none");
+    setVersion((v) => v + 1);
+  }
+  async function doUnblock() {
+    await unblockUser(person!.id);
+    setMenu(false);
+    setBlocked(false);
+    setVersion((v) => v + 1);
+  }
 
   return (
     <main className="flex flex-1 flex-col">
-      <Header title="" back />
+      <Header
+        title=""
+        back
+        right={
+          !isMe ? (
+            <button
+              onClick={() => setMenu((m) => !m)}
+              aria-label="More options"
+              aria-expanded={menu}
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-card-2 text-lg font-bold leading-none"
+            >
+              ···
+            </button>
+          ) : undefined
+        }
+      />
+      {menu && !isMe && (
+        <div className="relative z-20">
+          <div className="absolute right-5 top-0 w-56 overflow-hidden rounded-2xl border border-line bg-card-2 shadow-xl">
+            {blocked ? (
+              <button onClick={doUnblock} className="block w-full px-4 py-3 text-left text-[15px]">
+                Unblock @{person.username}
+              </button>
+            ) : (
+              <button
+                onClick={() => {
+                  setMenu(false);
+                  setConfirmBlock(true);
+                }}
+                className="block w-full px-4 py-3 text-left text-[15px] text-danger"
+              >
+                Block @{person.username}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {confirmBlock && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/70" onClick={() => setConfirmBlock(false)}>
+          <div className="safe-bottom mx-auto w-full max-w-md rounded-t-3xl bg-card p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 className="text-lg font-bold">Block {person.display_name}?</h2>
+            <p className="mt-1 text-sm text-muted">
+              They won&apos;t be able to see your profile or series, follow you, comment, high five or join your groups. You&apos;ll stop
+              following each other and their comments on your photos are removed. They aren&apos;t told.
+            </p>
+            <div className="mt-5 flex gap-3">
+              <button onClick={() => setConfirmBlock(false)} className="h-12 flex-1 rounded-full border border-line font-semibold">
+                Cancel
+              </button>
+              <button onClick={doBlock} className="h-12 flex-1 rounded-full bg-danger font-semibold text-black">
+                Block
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex items-center gap-4 px-5">
         <Avatar name={person.display_name} size={64} />
         <div className="min-w-0 flex-1">
@@ -100,7 +174,15 @@ function UserProfile({ username, me }: { username: string; me: string }) {
           </div>
         </div>
       </div>
-      {!isMe && (
+      {!isMe && blocked && (
+        <div className="mx-5 mt-4 rounded-2xl border border-line bg-card px-4 py-3 text-sm">
+          You blocked @{person.username}.{" "}
+          <button onClick={doUnblock} className="font-semibold text-accent">
+            Unblock
+          </button>
+        </div>
+      )}
+      {!isMe && !blocked && (
         <div className="mt-4 px-5">
           <FollowButton
             me={me}
@@ -121,7 +203,7 @@ function UserProfile({ username, me }: { username: string; me: string }) {
         </div>
       )}
       <div className="mt-4 flex-1 border-t border-line pb-10">
-        {!canSee ? (
+        {blocked ? null : !canSee ? (
           <p className="px-5 py-10 text-center text-sm text-muted">
             {status === "pending"
               ? `Request sent. You'll see ${person.display_name}'s series once they approve.`

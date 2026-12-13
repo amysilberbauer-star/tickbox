@@ -26,8 +26,8 @@ export default function SignupPage() {
       setError("Usernames are 3 to 24 letters, numbers, dots or underscores.");
       return;
     }
-    if (password.length < 8) {
-      setError("Passwords need at least 8 characters.");
+    if (password.length < 10 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+      setError("Use at least 10 characters, with letters and numbers.");
       return;
     }
     setBusy(true);
@@ -83,11 +83,11 @@ export default function SignupPage() {
         <Field label="Email" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
         <PasswordField
           label="Password"
-          placeholder="At least 8 characters"
+          placeholder="10+ characters, letters and numbers"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
-          minLength={8}
+          minLength={10}
           autoComplete="new-password"
         />
         <div>

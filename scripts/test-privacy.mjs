@@ -28,7 +28,12 @@ async function user(name, isPrivate) {
   return { c, id: data.user.id };
 }
 
+// The suite creates far more series than a person would; reset the rate
+// limits as it goes (they have their own tests at the end).
+const resetRates = () => sql("delete from rate_events");
+
 async function post(u, seriesId, caption = "hi") {
+  resetRates();
   const path = `${u.id}/${seriesId}/${crypto.randomUUID()}.jpg`;
   const up = await u.c.storage.from("photos").upload(path, jpeg, { contentType: "image/jpeg" });
   if (up.error) return { error: up.error };
@@ -206,6 +211,62 @@ check("past series posts hidden from followers", (await postsSeenBy(bo, c1.id)) 
 check("past series photo link refused to followers", !(await photoSeenBy(bo, cp.path)));
 check("owner still sees own past series", await seenBy(amy, c1.id));
 check("owner still gets own past photo", await photoSeenBy(amy, cp.path));
+
+// --- Safety: blocking, reports, rate limits, function permissions
+resetRates();
+check("anon cannot call visibility helpers", !!(await anon.rpc("can_view_user", { target: amy.id })).error);
+check("signed-in user cannot call server-only reminders", !!(await bo.c.rpc("reminders_due")).error);
+check("signed-in user cannot call rate check directly", !!(await bo.c.rpc("check_rate", { what: "x", max_count: 1, per: "1 hour" })).error);
+check("anon can still check usernames", (await anon.rpc("username_available", { name: "nobody_" + run })).data === true);
+
+// bo comments and high fives on amy's photo, then amy blocks bo
+check("follower can comment before a block", !(await bo.c.from("comments").insert({ post_id: p1.data.id, body: "go amy" })).error);
+await bo.c.from("high_fives").insert({ post_id: p1.data.id });
+check("blocks table cannot be written directly", !!(await amy.c.from("blocks").insert({ blocked_id: bo.id })).error);
+check("block works", !(await amy.c.rpc("block_user", { target: bo.id })).error);
+check("block removes the follow", sql(`select count(*) from follows where (follower_id='${bo.id}' and followee_id='${amy.id}') or (follower_id='${amy.id}' and followee_id='${bo.id}')`) === "0");
+check("block removes their comments on my photos", sql(`select count(*) from comments where post_id='${p1.data.id}' and user_id='${bo.id}'`) === "0");
+check("block removes their high fives", sql(`select count(*) from high_fives where post_id='${p1.data.id}' and user_id='${bo.id}'`) === "0");
+check("block removes notifications from them", sql(`select count(*) from notifications where user_id='${amy.id}' and actor_id='${bo.id}'`) === "0");
+check("blocked person can't see my profile", ((await bo.c.from("profiles").select("id").eq("id", amy.id)).data ?? []).length === 0);
+check("I can still see who I blocked", ((await amy.c.from("profiles").select("id").eq("id", bo.id)).data ?? []).length === 1);
+check("blocked person can't follow me", !!(await bo.c.from("follows").insert({ followee_id: amy.id })).error);
+check("blocked person can't see my series", !(await seenBy(bo, s1.id)));
+check("blocked person can't comment", !!(await bo.c.from("comments").insert({ post_id: p1.data.id, body: "hey" })).error);
+check("blocked person can't high five", !!(await bo.c.from("high_fives").insert({ post_id: p1.data.id })).error);
+check("blocked person can't see my profile stats", ((await bo.c.rpc("profile_stats", { target: amy.id })).data ?? []).length === 0);
+const { data: bch } = await amy.c.from("challenges").insert({ name: "Block test", total_days: 5, start_date: today }).select().single();
+const { data: bser } = await amy.c.from("series").insert({ name: "x", total_days: 5, timezone: "UTC", challenge_id: bch.id }).select().single();
+const bp = await post(amy, bser.id);
+const bcode = sql(`select invite_code from challenges where id='${bch.id}'`);
+check("blocked person can't preview my group", ((await bo.c.rpc("challenge_preview", { code: bcode })).data ?? []).length === 0);
+check("blocked person can't join my group", !!(await bo.c.rpc("join_challenge", { code: bcode, tz: "UTC", remind: "07:00", why: "" })).error);
+check("someone else can still join", !(await cy.c.rpc("join_challenge", { code: bcode, tz: "UTC", remind: "07:00", why: "" })).error);
+check("unblock works", !(await amy.c.rpc("unblock_user", { target: bo.id })).error);
+check("after unblocking, profile visible again", ((await bo.c.from("profiles").select("id").eq("id", amy.id)).data ?? []).length === 1);
+
+// Reports
+resetRates();
+const { data: com } = await cy.c.from("comments").insert({ post_id: bp.data.id, body: "rude words" }).select().single();
+check("can report a comment you can see", !(await amy.c.from("reports").insert({ comment_id: com.id, reason: "harassment" })).error);
+check("report keeps a copy of the comment", sql(`select comment_text from reports where comment_id='${com.id}'`) === "rude words");
+check("can't report a photo you can't see", !!(await cy.c.from("reports").insert({ post_id: cp.data.id, reason: "spam" })).error);
+check("can't report your own photo", !!(await amy.c.from("reports").insert({ post_id: bp.data.id, reason: "spam" })).error);
+check("reports aren't readable by others", ((await cy.c.from("reports").select("id")).data ?? []).length === 0);
+check("review list isn't reachable from the app", !!(await amy.c.from("report_queue").select("*")).error);
+await amy.c.from("comments").delete().eq("id", com.id);
+check("deleting a comment removes its notification", sql(`select count(*) from notifications where kind='comment' and actor_id='${cy.id}' and preview='rude words'`) === "0");
+check("report survives the comment being deleted", sql(`select comment_text from reports where reported_user_id='${cy.id}'`) === "rude words");
+
+// Rate limits
+resetRates();
+let limited = false;
+for (let i = 0; i < 16 && !limited; i++) {
+  const r = await cy.c.from("comments").insert({ post_id: bp.data.id, body: "spam " + i });
+  if (r.error && /a lot/.test(r.error.message)) limited = i === 15;
+}
+check("16th comment in 5 minutes is refused", limited);
+check("bad push address refused", !!(await cy.c.from("push_subscriptions").insert({ endpoint: "http://169.254.169.254/x", p256dh: "a", auth: "b" })).error);
 
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

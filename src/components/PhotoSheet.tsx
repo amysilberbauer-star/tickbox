@@ -15,6 +15,7 @@ import {
   type Comment,
 } from "@/lib/social";
 import type { Post, Profile, Series } from "@/lib/types";
+import { ReportSheet } from "./ReportSheet";
 import { Avatar, Icon, cx } from "./ui";
 
 /** Full-screen view of one photo with its high fives and comments. */
@@ -41,6 +42,7 @@ export function PhotoSheet({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [reporting, setReporting] = useState<{ postId?: string; commentId?: string } | null>(null);
   const listEnd = useRef<HTMLDivElement>(null);
   const isMine = owner.id === me;
   const { profile } = useAuth();
@@ -73,8 +75,9 @@ export function PhotoSheet({
       if (profile) setPeople((m) => new Map(m).set(profile.id, profile));
       setText("");
       setTimeout(() => listEnd.current?.scrollIntoView({ behavior: "smooth" }), 50);
-    } catch {
-      setError("Couldn't post your comment. Try again.");
+    } catch (err) {
+      const msg = (err as Error).message ?? "";
+      setError(/a lot/.test(msg) ? msg : "Couldn't post your comment. Try again.");
     }
     setBusy(false);
   }
@@ -106,6 +109,11 @@ export function PhotoSheet({
             </div>
           </div>
         </Link>
+        {!isMine && (
+          <button onClick={() => setReporting({ postId: post.id })} className="h-10 shrink-0 rounded-full px-3 text-sm text-muted">
+            Report
+          </button>
+        )}
       </header>
 
       <div className="flex-1 overflow-y-auto">
@@ -150,6 +158,11 @@ export function PhotoSheet({
                     <p className="text-sm leading-snug">
                       <b>{who?.display_name ?? "Someone"}</b> {c.body}
                     </p>
+                    {c.user_id !== me && (
+                      <button onClick={() => setReporting({ commentId: c.id })} className="mr-3 mt-0.5 text-xs text-muted">
+                        Report
+                      </button>
+                    )}
                     {canDelete && (
                       <button
                         onClick={async () => {
@@ -170,6 +183,9 @@ export function PhotoSheet({
         </div>
       </div>
 
+      {reporting && (
+        <ReportSheet target={reporting} what={reporting.commentId ? "comment" : "photo"} onClose={() => setReporting(null)} />
+      )}
       <form onSubmit={send} className="safe-bottom border-t border-line bg-black px-4 pt-3">
         {error && <p className="mb-2 text-xs text-danger">{error}</p>}
         <div className="flex items-center gap-2">

@@ -251,3 +251,39 @@ export async function fetchHighFives(postId: string) {
   const { data } = await supabase.from("high_fives").select("user_id").eq("post_id", postId);
   return (data ?? []).map((r) => r.user_id as string);
 }
+
+// --- Blocking and reporting
+
+export async function blockUser(target: string) {
+  const { error } = await supabase.rpc("block_user", { target });
+  if (error) throw error;
+}
+
+export async function unblockUser(target: string) {
+  const { error } = await supabase.rpc("unblock_user", { target });
+  if (error) throw error;
+}
+
+export async function iBlocked(target: string) {
+  const { data } = await supabase.from("blocks").select("blocked_id").eq("blocked_id", target).maybeSingle();
+  return !!data;
+}
+
+export async function fetchBlocked(): Promise<Profile[]> {
+  const { data } = await supabase.from("blocks").select("blocked_id").order("created_at", { ascending: false });
+  const ids = (data ?? []).map((b) => b.blocked_id as string);
+  const people = await fetchProfiles(ids);
+  return ids.map((id) => people.get(id)).filter(Boolean) as Profile[];
+}
+
+export type ReportReason = "spam" | "harassment" | "inappropriate" | "other";
+
+export async function report(target: { postId?: string; commentId?: string }, reason: ReportReason, details: string) {
+  const { error } = await supabase.from("reports").insert({
+    post_id: target.postId ?? null,
+    comment_id: target.commentId ?? null,
+    reason,
+    details: details.trim().slice(0, 300),
+  });
+  if (error) throw error;
+}
