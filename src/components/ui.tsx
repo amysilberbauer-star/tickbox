@@ -8,7 +8,8 @@ export function cx(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
 
-type BtnProps = ComponentProps<"button"> & { variant?: "primary" | "outline" | "ghost" };
+type Variant = "primary" | "outline" | "ghost" | "danger";
+type BtnProps = ComponentProps<"button"> & { variant?: Variant };
 
 const btnBase =
   "flex h-14 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
@@ -16,6 +17,7 @@ const btnVariants = {
   primary: "bg-accent text-accent-ink",
   outline: "border border-line bg-black text-white",
   ghost: "text-white",
+  danger: "bg-danger text-white",
 };
 
 export function Button({ variant = "primary", className, ...props }: BtnProps) {
@@ -26,7 +28,7 @@ export function ButtonLink({
   variant = "primary",
   className,
   ...props
-}: ComponentProps<typeof Link> & { variant?: "primary" | "outline" | "ghost" }) {
+}: ComponentProps<typeof Link> & { variant?: Variant }) {
   return <Link className={cx(btnBase, btnVariants[variant], className)} {...props} />;
 }
 

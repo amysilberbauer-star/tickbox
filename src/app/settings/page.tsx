@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchFollows } from "@/lib/social";
+import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -43,6 +44,15 @@ function Settings() {
   const { session, profile, refreshProfile } = useAuth();
   const [saving, setSaving] = useState(false);
   const [requests, setRequests] = useState(0);
+  const [push, setPush] = useState<PushState | null>(null);
+  const [pushError, setPushError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+
+  useEffect(() => {
+    pushState().then(setPush).catch(() => setPush("unsupported"));
+  }, []);
   const [followers, setFollowers] = useState(0);
 
   useEffect(() => {
@@ -64,6 +74,35 @@ function Settings() {
   }
 
   async function logOut() {
+    // Stop this phone getting your reminders after you log out.
+    await disablePush().catch(() => {});
+    await supabase.auth.signOut();
+    router.replace("/");
+  }
+
+  async function togglePush(on: boolean) {
+    setPushError("");
+    try {
+      setPush(on ? await enablePush() : await disablePush());
+    } catch (e) {
+      setPushError((e as Error).message);
+    }
+  }
+
+  async function deleteAccount() {
+    setDeleting(true);
+    setDeleteError("");
+    const { data } = await supabase.auth.getSession();
+    const res = await fetch("/api/account", {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${data.session?.access_token ?? ""}` },
+    });
+    if (!res.ok) {
+      setDeleting(false);
+      setDeleteError("Couldn't delete your account. Please try again.");
+      return;
+    }
+    await disablePush().catch(() => {});
     await supabase.auth.signOut();
     router.replace("/");
   }
@@ -97,7 +136,27 @@ function Settings() {
         </Section>
 
         <Section title="Notifications">
-          <Row title="Daily reminder" body="Set per series when you start it" />
+          <Row
+            title="Notifications on this phone"
+            body={
+              push === "on"
+                ? "Daily reminders, the 8 pm nudge, high fives and more"
+                : push === "needs-install"
+                  ? "On iPhone, first add Tickbox to your Home Screen: tap Share, then Add to Home Screen. Open it from there."
+                  : push === "denied"
+                    ? "Blocked. Allow notifications for Tickbox in your phone or browser settings."
+                    : push === "unsupported"
+                      ? "This browser can't show notifications."
+                      : "Turn on to get your daily reminders"
+            }
+            right={
+              push === "on" || push === "off" ? (
+                <Toggle label="Notifications on this phone" checked={push === "on"} onChange={togglePush} />
+              ) : undefined
+            }
+          />
+          {pushError && <p className="px-4 py-2 text-xs text-danger">{pushError}</p>}
+          <Row title="Daily reminder" body="Set the time for each series when you start it" />
           <Row
             title="Friends' congratulations"
             body="When someone cheers your finished series"
@@ -119,7 +178,36 @@ function Settings() {
         <Button variant="outline" onClick={logOut}>
           Log out
         </Button>
+        <button onClick={() => setConfirmDelete(true)} className="w-full py-2 text-center text-sm font-semibold text-danger">
+          Delete account
+        </button>
         <div className="h-4" />
+
+        {confirmDelete && (
+          <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/70" onClick={() => !deleting && setConfirmDelete(false)}>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Delete account?"
+              className="safe-bottom mx-auto w-full max-w-md rounded-t-3xl border border-line bg-card p-6 text-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 className="text-xl font-bold">Delete your account?</h2>
+              <p className="mt-2 text-sm text-muted">
+                This permanently deletes your profile, every series and all your photos. It can&apos;t be undone.
+              </p>
+              {deleteError && <p className="mt-2 text-sm text-danger">{deleteError}</p>}
+              <div className="mt-6 space-y-2">
+                <Button onClick={deleteAccount} disabled={deleting} variant="danger">
+                  {deleting ? "Deleting…" : "Delete everything"}
+                </Button>
+                <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={deleting}>
+                  Keep my account
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </main>
   );

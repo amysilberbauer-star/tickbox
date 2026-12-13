@@ -11,6 +11,7 @@ import { usePhotoUrls } from "@/lib/photos";
 import { seriesProgress, weekIndex } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 import { PhotoTile } from "@/components/Photo";
+import { ReminderPrompt } from "@/components/ReminderPrompt";
 import { RequireAuth } from "@/components/RequireAuth";
 import { ButtonLink, Card, Header, Icon, Spinner } from "@/components/ui";
 
@@ -131,6 +132,8 @@ function SeriesDetail() {
             <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
           </div>
         </div>
+
+        {active && mine && <ReminderPrompt time={series.reminder_time} />}
 
         {active && mine && p.upcoming && (
           <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">

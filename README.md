@@ -38,3 +38,17 @@ npm run dev
 1. Create a free project at supabase.com. In the SQL editor, run the file in `supabase/migrations/` (or `npx supabase link` then `npx supabase db push`).
 2. In Supabase, Authentication > URL Configuration: set the Site URL to your Vercel address.
 3. Push this folder to GitHub and import it at vercel.com. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase: Project Settings > API) as environment variables.
+
+## Phone notifications (stage 3)
+
+Reminders and alerts are sent by `src/app/api/cron/route.ts`, which a Supabase
+scheduled job calls every 5 minutes.
+
+1. Run the migrations in `supabase/migrations/` in order.
+2. In Vercel, add these environment variables, then redeploy:
+   - `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`: make a pair with `npx web-push generate-vapid-keys`
+   - `CRON_SECRET`: any long random string
+   - `SUPABASE_SECRET_KEY`: Supabase > Project Settings > API Keys > secret key (also used to delete accounts)
+3. Paste `supabase/cron.example.sql` into the Supabase SQL Editor with your app address and `CRON_SECRET` filled in, and run it.
+
+On iPhone, notifications only work once Tickbox is added to the Home Screen and opened from there.
