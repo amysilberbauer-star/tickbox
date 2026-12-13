@@ -157,6 +157,11 @@ function FeedCard({ item }: { item: Item }) {
   const latest = posts[posts.length - 1];
   const done = series.status === "completed";
   const progress = seriesProgress(series, posts);
+  // Always show at least three tiles: the photos so far (or today's Day 1 slot),
+  // then the next days still to come, never past the end of the series.
+  const shownSoFar = Math.max(posts.length, 1);
+  const nextCount = Math.min(series.total_days - shownSoFar, Math.max(1, 3 - shownSoFar));
+  const upcomingDays = Array.from({ length: Math.max(0, nextCount) }, (_, i) => shownSoFar + 1 + i);
 
   useEffect(() => {
     // Start with the newest photo in view.
@@ -175,9 +180,9 @@ function FeedCard({ item }: { item: Item }) {
         {shortName(series.name)} · Day {posts.length || 1}
       </Link>
 
-      <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-[22%]">
+      <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-5">
         {posts.length === 0 && progress.upcoming && (
-          <div className="w-[56%] shrink-0 snap-center">
+          <div className="w-[40%] shrink-0 snap-center">
             <PhotoTile className="border-2 border-dashed border-line">
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-sm font-semibold text-muted">
                 {startsLabel(series.start_date, progress.today)}
@@ -186,7 +191,7 @@ function FeedCard({ item }: { item: Item }) {
           </div>
         )}
         {posts.length === 0 && !progress.upcoming && (
-          <Link href={`/series/${series.id}/post`} className="w-[56%] shrink-0 snap-center">
+          <Link href={`/series/${series.id}/post`} className="w-[40%] shrink-0 snap-center">
             <PhotoTile className="border-2 border-dashed border-accent">
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-accent">
                 <Icon.Camera /> Post Day 1
@@ -197,7 +202,7 @@ function FeedCard({ item }: { item: Item }) {
         {posts.map((p) => {
           const isLatest = p.id === latest?.id;
           return (
-            <div key={p.id} data-latest={isLatest || undefined} className={cx("shrink-0 snap-center", isLatest ? "w-[56%]" : "w-[38%]")}>
+            <div key={p.id} data-latest={isLatest || undefined} className={cx("shrink-0 snap-center", isLatest ? "w-[40%]" : "w-[26%]")}>
               <PhotoTile url={urls[p.photo_path]} label={`Day ${p.day_number}`} className={isLatest ? "border-2 border-accent" : ""}>
                 {isLatest && (
                   <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black">
@@ -209,18 +214,21 @@ function FeedCard({ item }: { item: Item }) {
           );
         })}
         {done ? (
-          <div className="flex aspect-[3/4] w-[38%] shrink-0 rotate-3 snap-center flex-col items-center justify-center rounded-2xl bg-accent text-black">
+          <div className="flex aspect-[3/4] w-[26%] shrink-0 rotate-3 snap-center flex-col items-center justify-center rounded-2xl bg-accent text-black">
             <span className="text-4xl font-black italic">
               {posts.length}/{series.total_days}
             </span>
             <span className="text-sm font-semibold">complete</span>
           </div>
         ) : (
-          posts.length > 0 && (
-            <div className="flex aspect-[3/4] w-[38%] shrink-0 snap-center items-center justify-center rounded-2xl border border-dashed border-line text-xs font-semibold uppercase tracking-widest text-muted">
-              Day {posts.length + 1}
+          upcomingDays.map((d) => (
+            <div
+              key={`next-${d}`}
+              className="flex aspect-[3/4] w-[26%] shrink-0 snap-center items-center justify-center rounded-2xl border border-dashed border-line text-xs font-semibold uppercase tracking-widest text-muted"
+            >
+              Day {d}
             </div>
-          )
+          ))
         )}
       </div>
 
