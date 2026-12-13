@@ -29,6 +29,7 @@ function SeriesDetail() {
   const { series, posts, loading, missing, reload } = useSeries(id);
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [endError, setEndError] = useState("");
 
   if (loading) return <Spinner />;
   if (missing || !series)
@@ -45,7 +46,12 @@ function SeriesDetail() {
   const pct = Math.round((p.done / p.total) * 100);
 
   async function endEarly() {
-    await supabase.from("series").update({ status: "ended_early" }).eq("id", series!.id);
+    setEndError("");
+    const { error } = await supabase.from("series").update({ status: "ended_early" }).eq("id", series!.id);
+    if (error) {
+      setEndError(`Couldn't end the series: ${error.message}`);
+      return;
+    }
     setConfirmEnd(false);
     reload();
   }
@@ -96,7 +102,7 @@ function SeriesDetail() {
           ) : undefined
         }
       />
-      <div className="flex-1 space-y-5 px-5 pb-32">
+      <div className="flex-1 space-y-5 px-5 pb-44">
         {series.reason && (
           <Card className="px-4 py-3">
             <div className="text-[11px] font-semibold uppercase tracking-widest text-muted">Your reason</div>
@@ -162,6 +168,7 @@ function SeriesDetail() {
             {confirmEnd ? (
               <div className="space-y-2">
                 <p className="text-sm text-muted">End this series now? It moves to Past series under Ended early.</p>
+                {endError && <p className="text-sm text-danger">{endError}</p>}
                 <div className="flex justify-center gap-4 text-sm font-semibold">
                   <button onClick={() => setConfirmEnd(false)}>Keep going</button>
                   <button onClick={endEarly} className="text-danger">
@@ -179,12 +186,12 @@ function SeriesDetail() {
       </div>
 
       {active && mine && p.canPost && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md bg-gradient-to-t from-black via-black to-transparent px-5 pt-6">
+        <div className="pointer-events-none safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
           <ButtonLink href={`/series/${series.id}/post`}>{p.weekly ? "Post today's photo" : `Post Day ${p.done + 1} photo`}</ButtonLink>
         </div>
       )}
       {!(active && mine && p.canPost) && (
-        <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md space-y-2 bg-gradient-to-t from-black via-black to-transparent px-5 pt-6">
+        <div className="pointer-events-none safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md space-y-2 bg-gradient-to-t [&>*]:pointer-events-auto from-black via-black to-transparent px-5 pt-6">
           {!active && series.status === "ended_early" && mine && (
             <button onClick={() => router.push("/new")} className="w-full py-1 text-center text-sm font-semibold text-accent">
               Start a new series
