@@ -7,14 +7,16 @@ import { addDays, localTimeZone, startsLabel, todayIn } from "@/lib/dates";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button, ErrorText, Field, Header, Icon, Label, Toggle, cx } from "@/components/ui";
 
-const QUICK = [
-  { label: "Run · 7d", name: "Run series", days: 7 },
-  { label: "Walk · 14d", name: "Walk series", days: 14 },
-  { label: "Stretch · 21d", name: "Stretch series", days: 21 },
-  { label: "Gym · 30d", name: "Gym series", days: 30 },
-  { label: "Read · 30d", name: "Reading series", days: 30 },
+type Quick = { label: string; name: string; weekly: boolean; days?: number; perWeek?: number; weeks?: number };
+const QUICK: Quick[] = [
+  { label: "Run · 7d", name: "Run series", weekly: false, days: 7 },
+  { label: "Daily reading · 30d", name: "Daily reading", weekly: false, days: 30 },
+  { label: "Gym · 3× a week", name: "Gym series", weekly: true, perWeek: 3, weeks: 4 },
+  { label: "Walk · 14d", name: "Walk series", weekly: false, days: 14 },
+  { label: "Stretch · 21d", name: "Stretch series", weekly: false, days: 21 },
 ];
 const PRESETS = [7, 14, 21, 30];
+const WEEK_PRESETS = [4, 6, 8, 12];
 
 export default function NewSeriesPage() {
   return (
@@ -28,6 +30,9 @@ function NewSeries() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [days, setDays] = useState(7);
+  const [weekly, setWeekly] = useState(false);
+  const [perWeek, setPerWeek] = useState(3);
+  const [weeks, setWeeks] = useState(4);
   const [time, setTime] = useState("06:30");
   const [reason, setReason] = useState("");
   const [nudge, setNudge] = useState(true);
@@ -40,6 +45,9 @@ function NewSeries() {
   const [busy, setBusy] = useState(false);
 
   const setDaysSafe = (n: number) => setDays(Math.max(1, Math.min(365, n)));
+  const setWeeksSafe = (n: number) => setWeeks(Math.max(1, Math.min(52, n)));
+  const isQuick = (q: Quick) =>
+    name === q.name && weekly === q.weekly && (q.weekly ? perWeek === q.perWeek && weeks === q.weeks : days === q.days);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -49,7 +57,9 @@ function NewSeries() {
       .from("series")
       .insert({
         name: name.trim(),
-        total_days: days,
+        total_days: weekly ? perWeek * weeks : days,
+        frequency: weekly ? "weekly" : "daily",
+        per_week: weekly ? perWeek : 7,
         reminder_time: time,
         reason: reason.trim(),
         evening_nudge: nudge,
@@ -76,11 +86,15 @@ function NewSeries() {
                 type="button"
                 onClick={() => {
                   setName(q.name);
-                  setDays(q.days);
+                  setWeekly(q.weekly);
+                  if (q.weekly) {
+                    setPerWeek(q.perWeek!);
+                    setWeeks(q.weeks!);
+                  } else setDays(q.days!);
                 }}
                 className={cx(
                   "h-9 shrink-0 rounded-full border px-4 text-sm font-medium",
-                  name === q.name && days === q.days ? "border-accent bg-accent text-black" : "border-line bg-card",
+                  isQuick(q) ? "border-accent bg-accent text-black" : "border-line bg-card",
                 )}
               >
                 {q.label}
@@ -92,38 +106,57 @@ function NewSeries() {
         <Field label="Name" placeholder="Run series" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />
 
         <div>
-          <Label>Days</Label>
-          <div className="flex h-16 items-center justify-between rounded-2xl border border-line bg-card px-2">
-            <button type="button" aria-label="One day fewer" onClick={() => setDaysSafe(days - 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
-              <Icon.Minus />
-            </button>
-            <div className="flex items-baseline gap-1.5">
-              <input
-                aria-label="Number of days"
-                inputMode="numeric"
-                value={days}
-                onChange={(e) => setDaysSafe(Number(e.target.value.replace(/\D/g, "")) || 1)}
-                className="w-14 bg-transparent text-right text-3xl font-bold outline-none"
-              />
-              <span className="text-sm text-muted">days</span>
-            </div>
-            <button type="button" aria-label="One more day" onClick={() => setDaysSafe(days + 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
-              <Icon.Plus />
-            </button>
-          </div>
-          <div className="mt-2 grid grid-cols-4 gap-2">
-            {PRESETS.map((n) => (
+          <Label>How often</Label>
+          <div className="grid grid-cols-2 rounded-full bg-card p-1">
+            {[
+              [false, "Every day"],
+              [true, "Times a week"],
+            ].map(([w, text]) => (
               <button
-                key={n}
+                key={String(w)}
                 type="button"
-                onClick={() => setDays(n)}
-                className={cx("h-10 rounded-full border text-sm font-medium", days === n ? "border-accent bg-accent text-black" : "border-line bg-card")}
+                onClick={() => setWeekly(w as boolean)}
+                className={cx("h-9 rounded-full text-sm font-semibold", weekly === w ? "bg-accent text-black" : "text-muted")}
               >
-                {n}
+                {text as string}
               </button>
             ))}
           </div>
         </div>
+
+        {weekly ? (
+          <>
+            <div>
+              <Label>Times a week</Label>
+              <div className="grid grid-cols-6 gap-2">
+                {[1, 2, 3, 4, 5, 6].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setPerWeek(n)}
+                    className={cx("h-10 rounded-full border text-sm font-medium", perWeek === n ? "border-accent bg-accent text-black" : "border-line bg-card")}
+                  >
+                    {n}×
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label>Weeks</Label>
+              <Stepper value={weeks} unit={weeks === 1 ? "week" : "weeks"} label="Number of weeks" onChange={setWeeksSafe} />
+              <Presets values={WEEK_PRESETS} value={weeks} onPick={setWeeks} />
+              <div className="mt-2 text-xs text-muted">
+                {perWeek * weeks} photos in total, on any {perWeek} {perWeek === 1 ? "day" : "days"} of each week.
+              </div>
+            </div>
+          </>
+        ) : (
+          <div>
+            <Label>Days</Label>
+            <Stepper value={days} unit="days" label="Number of days" onChange={setDaysSafe} />
+            <Presets values={PRESETS} value={days} onPick={setDays} />
+          </div>
+        )}
 
         <div>
           <Label>Start</Label>
@@ -184,7 +217,9 @@ function NewSeries() {
         </div>
 
         <p className="text-xs text-muted">
-          One photo a day. You get 1 grace day: miss one day and the series carries on, miss a second and it ends early.
+          {weekly
+            ? "One photo a day at most. You get 1 grace week: fall short one week and the series runs an extra week, fall short a second time and it ends early."
+            : "One photo a day. You get 1 grace day: miss one day and the series carries on, miss a second and it ends early."}
         </p>
 
         <ErrorText>{error}</ErrorText>
@@ -193,5 +228,45 @@ function NewSeries() {
         </Button>
       </form>
     </main>
+  );
+}
+
+function Stepper({ value, unit, label, onChange }: { value: number; unit: string; label: string; onChange: (n: number) => void }) {
+  return (
+    <div className="flex h-16 items-center justify-between rounded-2xl border border-line bg-card px-2">
+      <button type="button" aria-label="Fewer" onClick={() => onChange(value - 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
+        <Icon.Minus />
+      </button>
+      <div className="flex items-baseline gap-1.5">
+        <input
+          aria-label={label}
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => onChange(Number(e.target.value.replace(/\D/g, "")) || 1)}
+          className="w-14 bg-transparent text-right text-3xl font-bold outline-none"
+        />
+        <span className="text-sm text-muted">{unit}</span>
+      </div>
+      <button type="button" aria-label="More" onClick={() => onChange(value + 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
+        <Icon.Plus />
+      </button>
+    </div>
+  );
+}
+
+function Presets({ values, value, onPick }: { values: number[]; value: number; onPick: (n: number) => void }) {
+  return (
+    <div className="mt-2 grid grid-cols-4 gap-2">
+      {values.map((n) => (
+        <button
+          key={n}
+          type="button"
+          onClick={() => onPick(n)}
+          className={cx("h-10 rounded-full border text-sm font-medium", value === n ? "border-accent bg-accent text-black" : "border-line bg-card")}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
   );
 }

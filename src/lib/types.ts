@@ -19,6 +19,9 @@ export type Series = {
   timezone: string;
   start_date: string;
   grace_days: number;
+  /** "daily": a photo every day. "weekly": per_week photos a week. */
+  frequency: "daily" | "weekly";
+  per_week: number;
   status: SeriesStatus;
   completed_at: string | null;
   ended_at: string | null;

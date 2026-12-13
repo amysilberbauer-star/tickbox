@@ -5,9 +5,10 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
-import { dateRange, shortDate, startsLabel } from "@/lib/dates";
+import type { Post, Series } from "@/lib/types";
+import { addDays, dateRange, shortDate, startsLabel } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
-import { seriesProgress } from "@/lib/progress";
+import { seriesProgress, weekIndex } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 import { PhotoTile } from "@/components/Photo";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -79,6 +80,8 @@ function SeriesDetail() {
   }
 
   const lastDate = posts[posts.length - 1]?.local_date;
+  const unit = p.weekly ? "week" : "day";
+  const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
   return (
     <main className="flex flex-1 flex-col">
@@ -87,7 +90,9 @@ function SeriesDetail() {
         back="/"
         right={
           p.streak > 1 ? (
-            <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-black">{p.streak} day streak</span>
+            <span className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-black">
+              {p.streak} {unit} streak
+            </span>
           ) : undefined
         }
       />
@@ -102,13 +107,15 @@ function SeriesDetail() {
         <div>
           <div className="flex justify-between text-sm">
             <span className="font-medium">
-              Day {p.done} of {p.total}
+              {p.weekly ? `Week ${p.week} of ${p.weeks}` : `Day ${p.done} of ${p.total}`}
             </span>
             <span className="text-muted">
               {active && p.upcoming
-                ? `${startsLabel(series.start_date, p.today)} · 1 grace day`
+                ? `${startsLabel(series.start_date, p.today)} · 1 grace ${unit}`
+                : active && p.weekly
+                ? `${p.doneThisWeek} of ${series.per_week} this week · ${plural(p.graceLeft, "grace week")} left`
                 : active
-                ? `${p.toGo} ${p.toGo === 1 ? "day" : "days"} to go · ${p.graceLeft} grace ${p.graceLeft === 1 ? "day" : "days"} left`
+                ? `${plural(p.toGo, "day")} to go · ${plural(p.graceLeft, "grace day")} left`
                 : series.status === "completed"
                   ? `Finished${lastDate ? ` · ${dateRange(posts[0].local_date, lastDate)}` : ""}`
                   : "Ended early"}
@@ -126,10 +133,23 @@ function SeriesDetail() {
         )}
 
         {active && mine && p.postedToday && (
-          <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">Today&apos;s photo is in. See you tomorrow!</p>
+          <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">
+            {p.weekDone && p.done < p.total
+              ? `That's ${series.per_week} this week. Week ${p.week + 1} starts ${shortDate(addDays(series.start_date, p.week * 7))}.`
+              : "Today's photo is in. See you tomorrow!"}
+          </p>
+        )}
+        {active && mine && p.weekly && p.weekDone && !p.postedToday && p.done < p.total && (
+          <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">
+            This week&apos;s {series.per_week} are done. Week {p.week + 1} starts {shortDate(addDays(series.start_date, p.week * 7))}.
+          </p>
         )}
 
-        <div className="grid grid-cols-3 gap-2.5">{tiles}</div>
+        {p.weekly ? (
+          <WeeklyGrid series={series} posts={posts} urls={urls} canPostToday={p.canPost && mine} />
+        ) : (
+          <div className="grid grid-cols-3 gap-2.5">{tiles}</div>
+        )}
 
         {series.status === "completed" && mine && (
           <ButtonLink href={`/series/${series.id}/complete`} variant="outline">
@@ -160,7 +180,7 @@ function SeriesDetail() {
 
       {active && mine && p.canPost && (
         <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md bg-gradient-to-t from-black via-black to-transparent px-5 pt-6">
-          <ButtonLink href={`/series/${series.id}/post`}>Post Day {p.done + 1} photo</ButtonLink>
+          <ButtonLink href={`/series/${series.id}/post`}>{p.weekly ? "Post today's photo" : `Post Day ${p.done + 1} photo`}</ButtonLink>
         </div>
       )}
       {!active && series.status === "ended_early" && mine && (
@@ -171,5 +191,81 @@ function SeriesDetail() {
         </div>
       )}
     </main>
+  );
+}
+
+function WeeklyGrid({
+  series,
+  posts,
+  urls,
+  canPostToday,
+}: {
+  series: Series;
+  posts: Post[];
+  urls: Record<string, string>;
+  canPostToday: boolean;
+}) {
+  const p = seriesProgress(series, posts);
+  const byWeek = new Map<number, Post[]>();
+  for (const post of [...posts].sort((a, b) => a.local_date.localeCompare(b.local_date))) {
+    const w = weekIndex(series, post.local_date);
+    byWeek.set(w, [...(byWeek.get(w) ?? []), post]);
+  }
+  const current = p.week - 1;
+  const lastPostWeek = Math.max(-1, ...byWeek.keys());
+  const extra = Math.min(p.missed, series.grace_days);
+  const count =
+    series.status === "active" ? Math.max(p.weeks + extra, current + 1, lastPostWeek + 1) : lastPostWeek + 1;
+
+  return (
+    <div className="space-y-5">
+      {Array.from({ length: Math.max(count, 1) }, (_, w) => {
+        const list = byWeek.get(w) ?? [];
+        const from = addDays(series.start_date, w * 7);
+        const past = series.status !== "active" || w < current;
+        const isCurrent = series.status === "active" && w === current && !p.upcoming;
+        const hit = list.length >= series.per_week;
+        const slots = Math.max(series.per_week, list.length);
+        return (
+          <section key={w}>
+            <div className="mb-2 flex items-center justify-between text-sm">
+              <span className="font-semibold">
+                Week {w + 1}
+                <span className="ml-2 font-normal text-muted">{dateRange(from, addDays(from, 6))}</span>
+              </span>
+              <span className={hit ? "font-semibold text-accent" : past ? "text-danger" : "text-muted"}>
+                {list.length}/{series.per_week}
+                {hit ? " ✓" : past ? " · short" : ""}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-2.5">
+              {Array.from({ length: slots }, (_, i) => {
+                const post = list[i];
+                if (post)
+                  return (
+                    <PhotoTile key={post.id} url={urls[post.photo_path]} label={shortDate(post.local_date)}>
+                      <span className="absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-black">
+                        <Icon.Check size={12} />
+                      </span>
+                    </PhotoTile>
+                  );
+                if (isCurrent && i === list.length && canPostToday)
+                  return (
+                    <Link key={i} href={`/series/${series.id}/post`}>
+                      <PhotoTile className="border-2 border-dashed border-accent">
+                        <span className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-xs font-semibold text-accent">
+                          <Icon.Camera />
+                          Today
+                        </span>
+                      </PhotoTile>
+                    </Link>
+                  );
+                return <PhotoTile key={i} className="opacity-60" label={past ? "Missed" : `${i + 1} of ${series.per_week}`} />;
+              })}
+            </div>
+          </section>
+        );
+      })}
+    </div>
   );
 }

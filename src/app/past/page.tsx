@@ -7,6 +7,7 @@ import { fetchMySeries } from "@/lib/data";
 import { dateRange, shortDate } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
 import type { Post, Series } from "@/lib/types";
+import { scheduleLabel } from "@/lib/progress";
 import { PhotoTile } from "@/components/Photo";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Header, Spinner, cx } from "@/components/ui";
@@ -40,7 +41,7 @@ function Past() {
       <Header title="Past series" back="/" />
       <div className="flex-1 space-y-4 px-5 pb-10">
         <p className="text-sm text-muted">
-          {finished.length} {finished.length === 1 ? "series" : "series"} finished · {photoDays} days of photos
+          {finished.length} series finished · {photoDays} {photoDays === 1 ? "photo" : "photos"}
         </p>
         <div className="grid grid-cols-2 rounded-full bg-card p-1">
           {(["completed", "ended_early"] as const).map((t) => (
@@ -82,7 +83,7 @@ function PastCard({ item }: { item: Item }) {
         <div>
           <div className="text-lg font-bold">{series.name}</div>
           <div className="text-xs text-muted">
-            {last ? dateRange(first, last) : shortDate(first)} · {series.total_days} days
+            {last ? dateRange(first, last) : shortDate(first)} · {scheduleLabel(series)}
           </div>
         </div>
         <span
@@ -97,7 +98,7 @@ function PastCard({ item }: { item: Item }) {
       </div>
       <div className="mt-3 grid grid-cols-5 gap-1.5">
         {preview.map((p) => (
-          <PhotoTile key={p.id} url={urls[p.photo_path]} label={`Day ${p.day_number}`} className="rounded-lg" />
+          <PhotoTile key={p.id} url={urls[p.photo_path]} label={series.frequency === "weekly" ? shortDate(p.local_date) : `Day ${p.day_number}`} className="rounded-lg" />
         ))}
         {extra > 0 && (
           <div className="flex aspect-[3/4] items-center justify-center rounded-lg bg-card-2 text-sm font-semibold">+{extra}</div>

@@ -1,5 +1,6 @@
 "use client";
 
+import { seriesProgress } from "./progress";
 import { supabase } from "./supabase";
 import type { Post, Profile, Series } from "./types";
 
@@ -126,5 +127,9 @@ export function activityLine(rows: { series: Series; posts: Post[] }[]): string 
   const s = rows[0];
   if (!s) return "";
   if (s.series.status === "completed") return `${s.series.name} · finished`;
+  if (s.series.frequency === "weekly") {
+    const p = seriesProgress(s.series, s.posts);
+    return `${s.series.name} · Week ${p.week} of ${p.weeks}`;
+  }
   return `${s.series.name} · Day ${s.posts.length} of ${s.series.total_days}`;
 }

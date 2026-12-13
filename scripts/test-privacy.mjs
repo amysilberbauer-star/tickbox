@@ -116,6 +116,32 @@ check("start date in the past falls back to today", past?.start_date === sql(`se
 sql(`update series set start_date = start_date - 1 where id = '${sc.id}'`); // now starts today
 check("posting works once the start date arrives", (await post(amy, sc.id)).data?.day_number === 1);
 
+// --- Weekly series
+const today = sql(`select (now() at time zone 'UTC')::date`);
+const backfill = (sid, uid, offsets) =>
+  sql(`set session_replication_role = replica; ` +
+    offsets.map((o, i) => `insert into posts (series_id, user_id, day_number, local_date, photo_path) values ('${sid}', '${uid}', ${i + 1}, date '${today}' - ${o}, '${uid}/${sid}/b${i}.jpg');`).join(" ") +
+    ` set session_replication_role = origin;`);
+check("weekly series needs 1 to 6 times a week", !!(await amy.c.from("series").insert({ name: "W", total_days: 9, frequency: "weekly", per_week: 9, timezone: "UTC" }).select().single()).error);
+const { data: dly } = await amy.c.from("series").insert({ name: "D", total_days: 7, per_week: 3, timezone: "UTC" }).select().single();
+check("daily series ignores times a week", dly?.frequency === "daily" && dly?.per_week === 7);
+const { data: wk } = await amy.c.from("series").insert({ name: "Gym", total_days: 6, frequency: "weekly", per_week: 3, timezone: "UTC" }).select().single();
+check("weekly series created", wk?.frequency === "weekly" && wk?.per_week === 3);
+check("first weekly photo posts", (await post(amy, wk.id)).data?.day_number === 1);
+const { data: wk2 } = await amy.c.from("series").insert({ name: "Gym2", total_days: 6, frequency: "weekly", per_week: 3, timezone: "UTC" }).select().single();
+sql(`update series set start_date = date '${today}' - 3 where id = '${wk2.id}'`);
+backfill(wk2.id, amy.id, [3, 2, 1]);
+const capped = await post(amy, wk2.id);
+check("cannot post more than the weekly target in one week", !!capped.error && /this week/.test(capped.error.message));
+const { data: wk3 } = await amy.c.from("series").insert({ name: "Gym3", total_days: 6, frequency: "weekly", per_week: 3, timezone: "UTC" }).select().single();
+sql(`update series set start_date = date '${today}' - 14 where id = '${wk3.id}'`);
+backfill(wk3.id, amy.id, [14, 13, 12]);
+check("one short week uses the grace week, posting still works", (await post(amy, wk3.id)).data?.day_number === 4);
+sql(`update series set start_date = start_date - 7 where id = '${wk3.id}'`);
+await amy.c.rpc("sync_my_series");
+check("a second short week ends a weekly series early", (await amy.c.from("series").select("status").eq("id", wk3.id).single()).data?.status === "ended_early");
+check("cannot change times a week later", !!(await amy.c.from("series").update({ per_week: 1 }).eq("id", wk.id).select()).error);
+
 // --- Completion, congratulations and past series
 const { data: c1 } = await amy.c.from("series").insert({ name: "Gym", total_days: 1, timezone: "UTC" }).select().single();
 const cp = await post(amy, c1.id);

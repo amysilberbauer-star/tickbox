@@ -6,9 +6,9 @@ import { fetchProfiles } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 import { useSeries } from "@/lib/data";
 import { buildCollage } from "@/lib/collage";
-import { dateRange } from "@/lib/dates";
+import { dateRange, shortDate } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
-import { seriesProgress } from "@/lib/progress";
+import { scheduleLabel, seriesProgress } from "@/lib/progress";
 import { PhotoTile } from "@/components/Photo";
 import { RequireAuth } from "@/components/RequireAuth";
 import { BackButton, Button, ButtonLink, Card, Icon, Spinner } from "@/components/ui";
@@ -97,19 +97,20 @@ function Complete() {
         </div>
         <h1 className="mt-5 text-4xl font-bold tracking-tight">Series complete</h1>
         <p className="mt-1 text-sm text-muted">
-          {series.name} · {posts.length} of {series.total_days} days{first && last ? ` · ${dateRange(first, last)}` : ""}
+          {series.name} · {p.weekly ? `${posts.length} photos · ${scheduleLabel(series)}` : `${posts.length} of ${series.total_days} days`}
+          {first && last ? ` · ${dateRange(first, last)}` : ""}
         </p>
       </div>
 
       <div className="mt-6 grid grid-cols-4 gap-2 px-5">
         {posts.map((post) => (
-          <PhotoTile key={post.id} url={urls[post.photo_path]} label={`Day ${post.day_number}`} />
+          <PhotoTile key={post.id} url={urls[post.photo_path]} label={p.weekly ? shortDate(post.local_date) : `Day ${post.day_number}`} />
         ))}
         <div className="flex aspect-[3/4] flex-col items-center justify-center rounded-2xl bg-accent text-black">
           <span className="text-2xl font-black italic">
             {posts.length}/{series.total_days}
           </span>
-          <span className="text-[10px] font-semibold">days done</span>
+          <span className="text-[10px] font-semibold">{p.weekly ? "photos" : "days done"}</span>
         </div>
       </div>
 
@@ -133,8 +134,8 @@ function Complete() {
         )}
         <div className="grid grid-cols-3 gap-2">
           <Stat value={posts.length} label="photos" />
-          <Stat value={p.bestStreak} label="day streak" />
-          <Stat value={p.missed} label="grace days used" />
+          <Stat value={p.bestStreak} label={p.weekly ? "week streak" : "day streak"} />
+          <Stat value={p.missed} label={p.weekly ? "grace weeks used" : "grace days used"} />
         </div>
       </div>
 

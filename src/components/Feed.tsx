@@ -6,8 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { congratulate, fetchFeed, uncongratulate, type FeedItem } from "@/lib/social";
 import { usePhotoUrls } from "@/lib/photos";
-import { seriesProgress } from "@/lib/progress";
-import { startsLabel } from "@/lib/dates";
+import { headingLabel, progressLabel, seriesProgress } from "@/lib/progress";
+import { shortDate, startsLabel } from "@/lib/dates";
 import { PhotoTile } from "./Photo";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
 
@@ -197,7 +197,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
         )}
       </div>
       <Link href={`/series/${series.id}`} className="mt-2 block px-5 text-2xl font-bold tracking-tight">
-        {shortName(series.name)} · Day {posts.length || 1}
+        {headingLabel(series, progress)}
       </Link>
 
       <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-5">
@@ -221,7 +221,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
           <Link href={`/series/${series.id}/post`} className="w-[40%] shrink-0 snap-center">
             <PhotoTile className="border-2 border-dashed border-accent">
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-accent">
-                <Icon.Camera /> Post Day 1
+                <Icon.Camera /> {progress.weekly ? "Post first photo" : "Post Day 1"}
               </span>
             </PhotoTile>
           </Link>
@@ -230,7 +230,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
           const isLatest = p.id === latest?.id;
           return (
             <div key={p.id} data-latest={isLatest || undefined} className={cx("shrink-0 snap-center", isLatest ? "w-[40%]" : "w-[26%]")}>
-              <PhotoTile url={urls[p.photo_path]} label={`Day ${p.day_number}`} className={isLatest ? "border-2 border-accent" : ""}>
+              <PhotoTile url={urls[p.photo_path]} label={progress.weekly ? shortDate(p.local_date) : `Day ${p.day_number}`} className={isLatest ? "border-2 border-accent" : ""}>
                 {isLatest && (
                   <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black">
                     <Icon.Check size={14} />
@@ -253,7 +253,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
               key={`next-${d}`}
               className="flex aspect-[3/4] w-[26%] shrink-0 snap-center items-center justify-center rounded-2xl border border-dashed border-line text-xs font-semibold uppercase tracking-widest text-muted"
             >
-              Day {d}
+              {progress.weekly ? `#${d}` : `Day ${d}`}
             </div>
           ))
         )}
@@ -266,7 +266,7 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
           ))}
         </div>
         <Link href={`/series/${series.id}`} className="flex items-center text-sm font-medium text-accent">
-          Day {progress.done} of {series.total_days} <Icon.Chevron />
+          {progressLabel(series, progress)} <Icon.Chevron />
         </Link>
       </div>
       {latest?.caption && <p className="mt-2 px-5 text-[15px]">{latest.caption}</p>}
@@ -276,9 +276,4 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
 
 function scaled(done: number, total: number) {
   return total <= 10 ? done : Math.round((done / total) * 10);
-}
-
-/** "Run series" → "Run" for the feed heading. */
-function shortName(name: string) {
-  return name.replace(/\s+series$/i, "");
 }

@@ -47,6 +47,8 @@ function PostFlow() {
           <p className="text-muted">
             {p.upcoming
               ? `${startsLabel(series.start_date, p.today)}. Come back then for your Day 1 photo.`
+              : p.weekDone && series.status === "active"
+              ? `You've done ${series.per_week} this week. Your next photo can go in next week.`
               : p.postedToday
               ? "You've already posted today's photo. Come back tomorrow for the next one."
               : series.status === "completed"
@@ -62,12 +64,15 @@ function PostFlow() {
   }
 
   const day = p.done + 1;
+  const tag = p.weekly
+    ? `Week ${p.week} · ${p.doneThisWeek + 1} of ${series.per_week}`
+    : `Day ${day} of ${series.total_days}`;
   return photo ? (
     <Compose
       seriesId={series.id}
       seriesName={series.name}
-      day={day}
-      total={series.total_days}
+      tag={tag}
+      cta={p.weekly ? "Post photo" : `Post Day ${day}`}
       userId={session.user.id}
       photo={photo}
       onRetake={() => setPhoto(null)}
@@ -75,7 +80,7 @@ function PostFlow() {
   ) : (
     <Camera
       title={series.name}
-      subtitle={`Day ${day} of ${series.total_days}`}
+      subtitle={tag}
       closeHref={`/series/${series.id}`}
       onCapture={(blob) => setPhoto({ blob, url: URL.createObjectURL(blob) })}
     />
@@ -206,16 +211,16 @@ function Camera({
 function Compose({
   seriesId,
   seriesName,
-  day,
-  total,
+  tag,
+  cta,
   userId,
   photo,
   onRetake,
 }: {
   seriesId: string;
   seriesName: string;
-  day: number;
-  total: number;
+  tag: string;
+  cta: string;
   userId: string;
   photo: { blob: Blob; url: string };
   onRetake: () => void;
@@ -251,9 +256,9 @@ function Compose({
       <Header title="New post" back={undefined} center right={undefined} />
       <div className="safe-bottom flex flex-1 flex-col gap-5 px-5">
         <div className="relative aspect-[3/4] overflow-hidden rounded-3xl border border-line">
-          <img src={photo.url} alt={`Your Day ${day} photo`} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={photo.url} alt={`Your photo for ${tag}`} className="absolute inset-0 h-full w-full object-cover" />
           <span className="absolute left-3 top-3 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-black">
-            {seriesName.replace(/\s+series$/i, "")} · Day {day} of {total}
+            {seriesName.replace(/\s+series$/i, "")} · {tag}
           </span>
           <button onClick={onRetake} disabled={busy} className="absolute right-3 top-3 rounded-full bg-black/70 px-3 py-1 text-xs font-semibold">
             Retake
@@ -272,7 +277,7 @@ function Compose({
         </label>
         <ErrorText>{error}</ErrorText>
         <Button onClick={post} disabled={busy} className="mt-auto mb-2">
-          {busy ? "Posting…" : `Post Day ${day}`}
+          {busy ? "Posting…" : cta}
         </Button>
       </div>
     </main>
