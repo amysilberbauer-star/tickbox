@@ -4,15 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { fetchMySeries } from "@/lib/data";
+import { congratulate, fetchFeed, uncongratulate, type FeedItem } from "@/lib/social";
 import { usePhotoUrls } from "@/lib/photos";
 import { seriesProgress } from "@/lib/progress";
 import { startsLabel } from "@/lib/dates";
-import type { Post, Profile, Series } from "@/lib/types";
 import { PhotoTile } from "./Photo";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
 
-type Item = { series: Series; posts: Post[]; owner: Profile };
+type Item = FeedItem;
 
 export function Feed() {
   const { session, profile } = useAuth();
@@ -24,25 +23,20 @@ export function Feed() {
   useEffect(() => {
     if (!session || !profile) return;
     let live = true;
-    fetchMySeries(session.user.id, ["active", "completed"]).then((list) => {
-      if (!live) return;
-      const weekAgo = Date.now() - 7 * 86400000;
-      const visible = list
-        .filter((x) => x.series.status === "active" || new Date(x.series.completed_at ?? 0).getTime() > weekAgo)
-        .map((x) => ({ ...x, owner: profile }))
-        .sort((a, b) => lastActivity(b) - lastActivity(a));
-      setItems(visible);
+    fetchFeed(profile).then((list) => {
+      if (live) setItems(list);
     });
     return () => {
       live = false;
     };
   }, [session, profile]);
 
+  const mine = useMemo(() => (items ?? []).filter((i) => i.owner.id === session?.user.id), [items, session]);
   const postable = useMemo(
-    () => (items ?? []).filter((i) => i.series.status === "active" && seriesProgress(i.series, i.posts).canPost),
-    [items],
+    () => mine.filter((i) => i.series.status === "active" && seriesProgress(i.series, i.posts).canPost),
+    [mine],
   );
-  const activeCount = (items ?? []).filter((i) => i.series.status === "active").length;
+  const activeCount = mine.filter((i) => i.series.status === "active").length;
 
   function onCamera() {
     setNote("");
@@ -72,10 +66,10 @@ export function Feed() {
       <div className="flex-1 pb-32">
         {items === null ? (
           <Spinner />
-        ) : items.length === 0 ? (
+        ) : mine.length === 0 && items.length === 0 ? (
           <EmptyFeed />
         ) : (
-          items.map((item) => <FeedCard key={item.series.id} item={item} />)
+          items.map((item) => <FeedCard key={item.series.id} item={item} me={session!.user.id} />)
         )}
       </div>
 
@@ -130,11 +124,6 @@ export function Feed() {
   );
 }
 
-function lastActivity(i: { series: Series; posts: Post[] }) {
-  const last = i.posts[i.posts.length - 1];
-  return new Date(last?.created_at ?? i.series.created_at).getTime();
-}
-
 function EmptyFeed() {
   return (
     <div className="mx-5 mt-10 rounded-3xl border border-dashed border-line p-8 text-center">
@@ -150,8 +139,20 @@ function EmptyFeed() {
   );
 }
 
-function FeedCard({ item }: { item: Item }) {
+export function FeedCard({ item, me }: { item: Item; me: string }) {
   const { series, posts, owner } = item;
+  const isMine = owner.id === me;
+  const [cheers, setCheers] = useState(item.congrats.map((c) => c.user_id));
+  const cheered = cheers.includes(me);
+  async function toggleCheer() {
+    if (cheered) {
+      setCheers((c) => c.filter((id) => id !== me));
+      await uncongratulate(me, series.id);
+    } else {
+      setCheers((c) => [...c, me]);
+      await congratulate(series.id).catch(() => setCheers((c) => c.filter((id) => id !== me)));
+    }
+  }
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const scroller = useRef<HTMLDivElement>(null);
   const latest = posts[posts.length - 1];
@@ -173,8 +174,27 @@ function FeedCard({ item }: { item: Item }) {
   return (
     <article className="border-b border-line py-5">
       <div className="flex items-center gap-2 px-5">
-        <Avatar name={owner.display_name} size={28} />
-        <span className="text-sm font-medium">{owner.display_name}</span>
+        <Link href={`/u/${owner.username}`} className="flex flex-1 items-center gap-2">
+          <Avatar name={owner.display_name} size={28} />
+          <span className="text-sm font-medium">{owner.display_name}</span>
+        </Link>
+        {done && !isMine && (
+          <button
+            onClick={toggleCheer}
+            aria-pressed={cheered}
+            className={cx(
+              "flex h-9 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition active:scale-95",
+              cheered ? "border-accent bg-accent text-black" : "border-accent text-accent",
+            )}
+          >
+            <Icon.Sparkle /> {cheered ? "Congratulated" : "Congratulate"}
+          </button>
+        )}
+        {done && isMine && cheers.length > 0 && (
+          <span className="flex items-center gap-1.5 text-sm font-medium text-accent">
+            <Icon.Sparkle /> {cheers.length} {cheers.length === 1 ? "cheer" : "cheers"}
+          </span>
+        )}
       </div>
       <Link href={`/series/${series.id}`} className="mt-2 block px-5 text-2xl font-bold tracking-tight">
         {shortName(series.name)} · Day {posts.length || 1}
@@ -190,7 +210,14 @@ function FeedCard({ item }: { item: Item }) {
             </PhotoTile>
           </div>
         )}
-        {posts.length === 0 && !progress.upcoming && (
+        {posts.length === 0 && !progress.upcoming && !isMine && (
+          <div className="w-[40%] shrink-0 snap-center">
+            <PhotoTile className="border-2 border-dashed border-line">
+              <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-muted">Day 1</span>
+            </PhotoTile>
+          </div>
+        )}
+        {posts.length === 0 && !progress.upcoming && isMine && (
           <Link href={`/series/${series.id}/post`} className="w-[40%] shrink-0 snap-center">
             <PhotoTile className="border-2 border-dashed border-accent">
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-accent">

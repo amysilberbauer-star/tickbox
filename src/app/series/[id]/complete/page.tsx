@@ -1,7 +1,9 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchProfiles } from "@/lib/social";
+import { supabase } from "@/lib/supabase";
 import { useSeries } from "@/lib/data";
 import { buildCollage } from "@/lib/collage";
 import { dateRange } from "@/lib/dates";
@@ -33,6 +35,19 @@ function Complete() {
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const [sharing, setSharing] = useState(false);
   const [shareError, setShareError] = useState("");
+  const [cheers, setCheers] = useState<string[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const { data } = await supabase.from("congrats").select("user_id").eq("series_id", id);
+      const profiles = await fetchProfiles((data ?? []).map((c) => c.user_id));
+      if (live) setCheers([...profiles.values()].map((p) => p.display_name));
+    })();
+    return () => {
+      live = false;
+    };
+  }, [id]);
 
   if (loading) return <Spinner />;
   if (!series) return null;
@@ -103,6 +118,17 @@ function Complete() {
           <Card className="px-4 py-3">
             <div className="text-[11px] font-semibold uppercase tracking-widest text-muted">You started because</div>
             <div className="mt-1 text-[15px]">{series.reason}</div>
+          </Card>
+        )}
+        {cheers.length > 0 && (
+          <Card className="flex items-center gap-3 px-4 py-3">
+            <span className="text-accent">
+              <Icon.Sparkle />
+            </span>
+            <span className="text-sm">
+              <b>{cheers.slice(0, 3).join(", ")}</b>
+              {cheers.length > 3 ? ` and ${cheers.length - 3} more` : ""} congratulated you
+            </span>
           </Card>
         )}
         <div className="grid grid-cols-3 gap-2">

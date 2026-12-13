@@ -1,7 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { fetchFollows } from "@/lib/social";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -40,6 +42,17 @@ function Settings() {
   const router = useRouter();
   const { session, profile, refreshProfile } = useAuth();
   const [saving, setSaving] = useState(false);
+  const [requests, setRequests] = useState(0);
+  const [followers, setFollowers] = useState(0);
+
+  useEffect(() => {
+    if (!profile) return;
+    fetchFollows(profile.id).then(({ followers: f }) => {
+      const all = [...f.values()];
+      setRequests(all.filter((s) => s === "pending").length);
+      setFollowers(all.filter((s) => s === "accepted").length);
+    });
+  }, [profile]);
 
   if (!profile) return null;
 
@@ -59,13 +72,13 @@ function Settings() {
     <main className="flex flex-1 flex-col">
       <Header title="Settings" back="/" />
       <div className="safe-bottom flex-1 space-y-6 px-5">
-        <div className="flex items-center gap-3">
+        <Link href={`/u/${profile.username}`} className="flex items-center gap-3">
           <Avatar name={profile.display_name} size={48} />
           <div>
             <div className="text-lg font-bold">{profile.display_name}</div>
             <div className="text-sm text-muted">@{profile.username}</div>
           </div>
-        </div>
+        </Link>
 
         <Section title="Privacy">
           <Row
@@ -73,6 +86,13 @@ function Settings() {
             body={profile.is_private ? "Only people you approve can see your series" : "Off means anyone can follow you"}
             right={<Toggle label="Private account" checked={profile.is_private} onChange={(v) => !saving && update({ is_private: v })} />}
           />
+          <Link href="/requests" className="block">
+            <Row
+              title="Follow requests"
+              body={requests ? `${requests} ${requests === 1 ? "person wants" : "people want"} to follow you` : `No requests · ${followers} ${followers === 1 ? "follower" : "followers"}`}
+              right={<Icon.Chevron />}
+            />
+          </Link>
           <Row title="Past series" body="Only you can ever see your past series" right={<Icon.Check />} />
         </Section>
 
