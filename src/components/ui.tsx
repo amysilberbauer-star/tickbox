@@ -1,0 +1,234 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ComponentProps, ReactNode } from "react";
+
+export function cx(...c: (string | false | null | undefined)[]) {
+  return c.filter(Boolean).join(" ");
+}
+
+type BtnProps = ComponentProps<"button"> & { variant?: "primary" | "outline" | "ghost" };
+
+const btnBase =
+  "flex h-14 w-full items-center justify-center gap-2 rounded-full text-[15px] font-semibold transition active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100";
+const btnVariants = {
+  primary: "bg-accent text-accent-ink",
+  outline: "border border-line bg-black text-white",
+  ghost: "text-white",
+};
+
+export function Button({ variant = "primary", className, ...props }: BtnProps) {
+  return <button className={cx(btnBase, btnVariants[variant], className)} {...props} />;
+}
+
+export function ButtonLink({
+  variant = "primary",
+  className,
+  ...props
+}: ComponentProps<typeof Link> & { variant?: "primary" | "outline" | "ghost" }) {
+  return <Link className={cx(btnBase, btnVariants[variant], className)} {...props} />;
+}
+
+export function BackButton({ href }: { href?: string }) {
+  const router = useRouter();
+  return (
+    <button
+      aria-label="Back"
+      onClick={() => (href ? router.push(href) : window.history.length > 1 ? router.back() : router.push("/"))}
+      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-card-2"
+    >
+      <Icon.Back />
+    </button>
+  );
+}
+
+export function Header({
+  title,
+  back,
+  right,
+  center,
+}: {
+  title: string;
+  back?: string | true;
+  right?: ReactNode;
+  center?: boolean;
+}) {
+  return (
+    <header className="safe-top flex items-center gap-3 px-5 pb-3">
+      {back && <BackButton href={back === true ? undefined : back} />}
+      <h1 className={cx("flex-1 truncate text-2xl font-bold tracking-tight", center && "pr-10 text-center text-lg")}>
+        {title}
+      </h1>
+      {right}
+    </header>
+  );
+}
+
+export function Label({ children }: { children: ReactNode }) {
+  return <div className="mb-2 text-[13px] font-medium text-muted">{children}</div>;
+}
+
+export function Field({
+  label,
+  hint,
+  className,
+  ...props
+}: ComponentProps<"input"> & { label: string; hint?: ReactNode }) {
+  return (
+    <label className="block">
+      <Label>{label}</Label>
+      <input
+        className={cx(
+          "h-14 w-full rounded-2xl border border-line bg-card px-4 text-[15px] text-white outline-none placeholder:text-muted focus:border-accent",
+          className,
+        )}
+        {...props}
+      />
+      {hint && <div className="mt-2 text-xs text-muted">{hint}</div>}
+    </label>
+  );
+}
+
+export function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={cx(
+        "relative h-8 w-14 shrink-0 rounded-full transition",
+        checked ? "bg-accent" : "bg-line",
+      )}
+    >
+      <span
+        className={cx(
+          "absolute top-1 h-6 w-6 rounded-full transition-all",
+          checked ? "left-7 bg-black" : "left-1 bg-white",
+        )}
+      />
+    </button>
+  );
+}
+
+export function Card({ className, ...props }: ComponentProps<"div">) {
+  return <div className={cx("rounded-2xl border border-line bg-card", className)} {...props} />;
+}
+
+export function Avatar({ name, size = 32 }: { name: string; size?: number }) {
+  const initials =
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]?.toUpperCase())
+      .join("") || "?";
+  return (
+    <div
+      style={{ width: size, height: size, fontSize: size * 0.36 }}
+      className="flex shrink-0 items-center justify-center rounded-full bg-card-2 font-semibold"
+    >
+      {initials}
+    </div>
+  );
+}
+
+export function Spinner() {
+  return (
+    <div className="flex flex-1 items-center justify-center py-20">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-line border-t-accent" />
+    </div>
+  );
+}
+
+export function ErrorText({ children }: { children: ReactNode }) {
+  if (!children) return null;
+  return (
+    <p role="alert" className="rounded-xl bg-danger/10 px-4 py-3 text-sm text-danger">
+      {children}
+    </p>
+  );
+}
+
+const s = { fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+
+export const Icon = {
+  Back: () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" {...s}>
+      <path d="M15 18l-6-6 6-6" />
+    </svg>
+  ),
+  Check: ({ size = 16 }: { size?: number }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...s} strokeWidth={3}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  ),
+  Plus: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...s} strokeWidth={2.5}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
+  Minus: () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" {...s} strokeWidth={2.5}>
+      <path d="M5 12h14" />
+    </svg>
+  ),
+  Camera: ({ size = 22 }: { size?: number }) => (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...s}>
+      <path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z" />
+      <circle cx="12" cy="13.5" r="3.5" />
+    </svg>
+  ),
+  User: () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" {...s}>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7" />
+    </svg>
+  ),
+  AddUser: () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" {...s}>
+      <circle cx="10" cy="8" r="4" />
+      <path d="M2 21c0-4.4 3.6-7 8-7s8 2.6 8 7M19 8v6M16 11h6" />
+    </svg>
+  ),
+  Trophy: () => (
+    <svg width="22" height="22" viewBox="0 0 24 24" {...s}>
+      <path d="M8 4h8v5a4 4 0 01-8 0V4zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 20h8M10 17h4" />
+    </svg>
+  ),
+  Close: () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" {...s}>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  ),
+  Flip: () => (
+    <svg width="20" height="20" viewBox="0 0 24 24" {...s}>
+      <path d="M20 12a8 8 0 01-14.3 4.9M4 12a8 8 0 0114.3-4.9M18 3v4h-4M6 21v-4h4" />
+    </svg>
+  ),
+  Chevron: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...s}>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  ),
+  Share: () => (
+    <svg width="18" height="18" viewBox="0 0 24 24" {...s}>
+      <path d="M12 15V3M7 8l5-5 5 5M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6" />
+    </svg>
+  ),
+  Sparkle: () => (
+    <svg width="16" height="16" viewBox="0 0 24 24" {...s}>
+      <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6" />
+    </svg>
+  ),
+};

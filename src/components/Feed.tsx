@@ -1,0 +1,239 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useAuth } from "@/lib/auth";
+import { fetchMySeries } from "@/lib/data";
+import { usePhotoUrls } from "@/lib/photos";
+import { seriesProgress } from "@/lib/progress";
+import type { Post, Profile, Series } from "@/lib/types";
+import { PhotoTile } from "./Photo";
+import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
+
+type Item = { series: Series; posts: Post[]; owner: Profile };
+
+export function Feed() {
+  const { session, profile } = useAuth();
+  const router = useRouter();
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!session || !profile) return;
+    let live = true;
+    fetchMySeries(session.user.id, ["active", "completed"]).then((list) => {
+      if (!live) return;
+      const weekAgo = Date.now() - 7 * 86400000;
+      const visible = list
+        .filter((x) => x.series.status === "active" || new Date(x.series.completed_at ?? 0).getTime() > weekAgo)
+        .map((x) => ({ ...x, owner: profile }))
+        .sort((a, b) => lastActivity(b) - lastActivity(a));
+      setItems(visible);
+    });
+    return () => {
+      live = false;
+    };
+  }, [session, profile]);
+
+  const postable = useMemo(
+    () => (items ?? []).filter((i) => i.series.status === "active" && seriesProgress(i.series, i.posts).canPost),
+    [items],
+  );
+  const activeCount = (items ?? []).filter((i) => i.series.status === "active").length;
+
+  function onCamera() {
+    setNote("");
+    if (postable.length === 1) router.push(`/series/${postable[0].series.id}/post`);
+    else if (postable.length > 1) setPicker(true);
+    else if (activeCount > 0) setNote("You've posted today in every series. See you tomorrow!");
+    else router.push("/new");
+  }
+
+  return (
+    <main className="flex flex-1 flex-col">
+      <header className="safe-top flex items-center gap-2 px-5 pb-2">
+        <div className="flex flex-1 items-center gap-2">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-black">
+            <Icon.Check size={16} />
+          </span>
+          <span className="text-xl font-bold tracking-tight">tickbox</span>
+        </div>
+        <Link href="/new" className="flex h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-black">
+          <Icon.Plus /> New series
+        </Link>
+        <Link href="/settings" aria-label="Settings" className="flex h-10 w-10 items-center justify-center rounded-full bg-card-2">
+          <Icon.User />
+        </Link>
+      </header>
+
+      <div className="flex-1 pb-32">
+        {items === null ? (
+          <Spinner />
+        ) : items.length === 0 ? (
+          <EmptyFeed />
+        ) : (
+          items.map((item) => <FeedCard key={item.series.id} item={item} />)
+        )}
+      </div>
+
+      {note && (
+        <div className="fixed inset-x-0 bottom-28 z-20 mx-auto w-fit max-w-[90%] rounded-full bg-card-2 px-4 py-2 text-center text-sm">
+          {note}
+        </div>
+      )}
+
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-10 mx-auto w-full max-w-md border-t border-line bg-black/90 backdrop-blur">
+        <div className="flex items-center justify-around pt-2">
+          <Link href="/friends" className="flex w-20 flex-col items-center gap-1 text-[11px] text-white/80">
+            <Icon.AddUser />
+            Add friends
+          </Link>
+          <button
+            onClick={onCamera}
+            aria-label="Post today's photo"
+            className="-mt-8 flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-black bg-accent text-black shadow-[0_0_0_2px_var(--color-accent)]"
+          >
+            <Icon.Camera size={28} />
+          </button>
+          <Link href="/past" className="flex w-20 flex-col items-center gap-1 text-[11px] text-white/80">
+            <Icon.Trophy />
+            Past series
+          </Link>
+        </div>
+      </nav>
+
+      {picker && (
+        <div className="fixed inset-0 z-30 flex items-end bg-black/70" onClick={() => setPicker(false)}>
+          <div className="safe-bottom mx-auto w-full max-w-md rounded-t-3xl bg-card p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 className="mb-3 text-lg font-bold">Post to which series?</h2>
+            <div className="space-y-2">
+              {postable.map((i) => (
+                <Link
+                  key={i.series.id}
+                  href={`/series/${i.series.id}/post`}
+                  className="flex items-center justify-between rounded-2xl border border-line bg-card-2 px-4 py-3"
+                >
+                  <span className="font-semibold">{i.series.name}</span>
+                  <span className="text-sm text-muted">
+                    Day {i.posts.length + 1} of {i.series.total_days}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
+
+function lastActivity(i: { series: Series; posts: Post[] }) {
+  const last = i.posts[i.posts.length - 1];
+  return new Date(last?.created_at ?? i.series.created_at).getTime();
+}
+
+function EmptyFeed() {
+  return (
+    <div className="mx-5 mt-10 rounded-3xl border border-dashed border-line p-8 text-center">
+      <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-card-2 text-accent">
+        <Icon.Camera size={26} />
+      </div>
+      <h2 className="mt-4 text-lg font-bold">Start your first series</h2>
+      <p className="mt-1 text-sm text-muted">Choose a goal and how many days. Then post one photo a day.</p>
+      <ButtonLink href="/new" className="mt-6">
+        Start a series
+      </ButtonLink>
+    </div>
+  );
+}
+
+function FeedCard({ item }: { item: Item }) {
+  const { series, posts, owner } = item;
+  const urls = usePhotoUrls(posts.map((p) => p.photo_path));
+  const scroller = useRef<HTMLDivElement>(null);
+  const latest = posts[posts.length - 1];
+  const done = series.status === "completed";
+  const progress = seriesProgress(series, posts);
+
+  useEffect(() => {
+    // Start with the newest photo in view.
+    const el = scroller.current;
+    const target = el?.querySelector<HTMLElement>("[data-latest]");
+    if (el && target) el.scrollLeft = target.offsetLeft - (el.clientWidth - target.clientWidth) / 2;
+  }, [posts.length, urls]);
+
+  return (
+    <article className="border-b border-line py-5">
+      <div className="flex items-center gap-2 px-5">
+        <Avatar name={owner.display_name} size={28} />
+        <span className="text-sm font-medium">{owner.display_name}</span>
+      </div>
+      <Link href={`/series/${series.id}`} className="mt-2 block px-5 text-2xl font-bold tracking-tight">
+        {shortName(series.name)} · Day {posts.length || 1}
+      </Link>
+
+      <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-[22%]">
+        {posts.length === 0 && (
+          <Link href={`/series/${series.id}/post`} className="w-[56%] shrink-0 snap-center">
+            <PhotoTile className="border-2 border-dashed border-accent">
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-accent">
+                <Icon.Camera /> Post Day 1
+              </span>
+            </PhotoTile>
+          </Link>
+        )}
+        {posts.map((p) => {
+          const isLatest = p.id === latest?.id;
+          return (
+            <div key={p.id} data-latest={isLatest || undefined} className={cx("shrink-0 snap-center", isLatest ? "w-[56%]" : "w-[38%]")}>
+              <PhotoTile url={urls[p.photo_path]} label={`Day ${p.day_number}`} className={isLatest ? "border-2 border-accent" : ""}>
+                {isLatest && (
+                  <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-black">
+                    <Icon.Check size={14} />
+                  </span>
+                )}
+              </PhotoTile>
+            </div>
+          );
+        })}
+        {done ? (
+          <div className="flex aspect-[3/4] w-[38%] shrink-0 rotate-3 snap-center flex-col items-center justify-center rounded-2xl bg-accent text-black">
+            <span className="text-4xl font-black italic">
+              {posts.length}/{series.total_days}
+            </span>
+            <span className="text-sm font-semibold">complete</span>
+          </div>
+        ) : (
+          posts.length > 0 && (
+            <div className="flex aspect-[3/4] w-[38%] shrink-0 snap-center items-center justify-center rounded-2xl border border-dashed border-line text-xs font-semibold uppercase tracking-widest text-muted">
+              Day {posts.length + 1}
+            </div>
+          )
+        )}
+      </div>
+
+      <div className="mt-4 flex items-center gap-3 px-5">
+        <div className="flex gap-1" aria-hidden>
+          {Array.from({ length: Math.min(series.total_days, 10) }, (_, i) => (
+            <span key={i} className={cx("h-1.5 w-1.5 rounded-full", i < scaled(progress.done, series.total_days) ? "bg-accent" : "bg-line")} />
+          ))}
+        </div>
+        <Link href={`/series/${series.id}`} className="flex items-center text-sm font-medium text-accent">
+          Day {progress.done} of {series.total_days} <Icon.Chevron />
+        </Link>
+      </div>
+      {latest?.caption && <p className="mt-2 px-5 text-[15px]">{latest.caption}</p>}
+    </article>
+  );
+}
+
+function scaled(done: number, total: number) {
+  return total <= 10 ? done : Math.round((done / total) * 10);
+}
+
+/** "Run series" → "Run" for the feed heading. */
+function shortName(name: string) {
+  return name.replace(/\s+series$/i, "");
+}

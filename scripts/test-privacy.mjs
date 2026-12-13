@@ -1,0 +1,124 @@
+// Checks the database rules and privacy policies against a local Supabase.
+// Run: npx supabase start && node scripts/test-privacy.mjs
+import { createClient } from "@supabase/supabase-js";
+import { execSync } from "node:child_process";
+
+const URL = process.env.SUPABASE_URL ?? "http://127.0.0.1:54321";
+const KEY = process.env.SUPABASE_ANON_KEY ?? "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH";
+const DB = process.env.SUPABASE_DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+
+let failures = 0;
+function check(name, ok) {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}`);
+  if (!ok) failures++;
+}
+const sql = (q) => execSync(`psql "${DB}" -qtAc ${JSON.stringify(q)}`).toString().trim();
+const client = () => createClient(URL, KEY, { auth: { persistSession: false } });
+const run = Date.now().toString(36);
+const jpeg = new Blob([Uint8Array.from([0xff, 0xd8, 0xff, 0xd9])], { type: "image/jpeg" });
+
+async function user(name, isPrivate) {
+  const c = client();
+  const { data, error } = await c.auth.signUp({
+    email: `${name}-${run}@example.com`,
+    password: "password123",
+    options: { data: { display_name: name, username: `${name}_${run}`, is_private: isPrivate } },
+  });
+  if (error) throw error;
+  return { c, id: data.user.id };
+}
+
+async function post(u, seriesId, caption = "hi") {
+  const path = `${u.id}/${seriesId}/${crypto.randomUUID()}.jpg`;
+  const up = await u.c.storage.from("photos").upload(path, jpeg, { contentType: "image/jpeg" });
+  if (up.error) return { error: up.error };
+  const r = await u.c.from("posts").insert({ series_id: seriesId, photo_path: path, caption }).select().single();
+  return { ...r, path };
+}
+
+const amy = await user("amy", true);
+const bo = await user("bo", false);
+const cy = await user("cy", true);
+const anon = client();
+
+check("username check sees taken name", (await anon.rpc("username_available", { name: `amy_${run}` })).data === false);
+check("profile created from sign-up", (await amy.c.from("profiles").select("is_private").eq("id", amy.id).single()).data?.is_private === true);
+
+// --- Series and posting rules
+const { data: s1 } = await amy.c
+  .from("series")
+  .insert({ name: "Run series", total_days: 7, reason: "Feel strong", timezone: "Europe/London", start_date: "2020-01-01", status: "completed" })
+  .select()
+  .single();
+check("series starts today and active, whatever the client sends", s1.status === "active" && s1.start_date !== "2020-01-01");
+
+const p1 = await post(amy, s1.id);
+check("first post is day 1", p1.data?.day_number === 1);
+const p1b = await post(amy, s1.id);
+check("second post on the same day is refused", !!p1b.error);
+check("cannot mark own series completed", !!(await amy.c.from("series").update({ status: "completed" }).eq("id", s1.id).select()).error);
+check("cannot change number of days", !!(await amy.c.from("series").update({ total_days: 1 }).eq("id", s1.id).select()).error);
+check("can edit reason", !(await amy.c.from("series").update({ reason: "Feel great" }).eq("id", s1.id)).error);
+check("cannot post to someone else's series", !!(await post(bo, s1.id)).error);
+const sneaky = await bo.c.from("posts").insert({ series_id: s1.id, photo_path: `${amy.id}/${s1.id}/x.jpg` });
+check("cannot insert a post into someone else's series directly", !!sneaky.error);
+const upOther = await bo.c.storage.from("photos").upload(`${amy.id}/${s1.id}/evil.jpg`, jpeg, { contentType: "image/jpeg" });
+check("cannot upload into someone else's photo folder", !!upOther.error);
+
+// --- Private account: hidden until a follow is approved
+const seenBy = async (u, id) => ((await u.c.from("series").select("id").eq("id", id)).data ?? []).length === 1;
+const postsSeenBy = async (u, id) => ((await u.c.from("posts").select("id").eq("series_id", id)).data ?? []).length;
+const photoSeenBy = async (u, path) => !(await u.c.storage.from("photos").createSignedUrl(path, 60)).error;
+
+check("stranger cannot see private series", !(await seenBy(bo, s1.id)));
+check("stranger cannot see private posts", (await postsSeenBy(bo, s1.id)) === 0);
+check("stranger cannot get private photo link", !(await photoSeenBy(bo, p1.path)));
+check("signed-out visitor sees nothing", ((await anon.from("series").select("id")).data ?? []).length === 0);
+
+await bo.c.from("follows").insert({ follower_id: bo.id, followee_id: amy.id, status: "accepted" });
+const f = (await bo.c.from("follows").select("status").eq("followee_id", amy.id).single()).data;
+check("follow request to private account is pending", f?.status === "pending");
+check("pending follower still cannot see series", !(await seenBy(bo, s1.id)));
+check("follower cannot approve own request", ((await bo.c.from("follows").update({ status: "accepted" }).eq("followee_id", amy.id).select()).data ?? []).length === 0);
+await amy.c.from("follows").update({ status: "accepted" }).eq("follower_id", bo.id).eq("followee_id", amy.id);
+check("approved follower sees current series", await seenBy(bo, s1.id));
+check("approved follower sees posts", (await postsSeenBy(bo, s1.id)) === 1);
+check("approved follower gets photo link", await photoSeenBy(bo, p1.path));
+check("non-follower still cannot see", !(await seenBy(cy, s1.id)));
+
+// --- Public account: visible to signed-in users
+const { data: bs } = await bo.c.from("series").insert({ name: "Walk", total_days: 14, timezone: "UTC" }).select().single();
+check("public account's current series visible to signed-in users", await seenBy(cy, bs.id));
+check("following a public account is accepted at once", (await cy.c.from("follows").insert({ follower_id: cy.id, followee_id: bo.id }).select("status").single()).data?.status === "accepted");
+
+// --- Grace day and ending early
+const { data: g } = await amy.c.from("series").insert({ name: "Stretch", total_days: 7, timezone: "UTC" }).select().single();
+sql(`update series set start_date = start_date - 1 where id = '${g.id}'`); // missed yesterday
+const gp = await post(amy, g.id);
+check("one missed day uses the grace day, posting still works", gp.data?.day_number === 1);
+sql(`update series set start_date = start_date - 2 where id = '${g.id}'`); // now 2 missed
+await amy.c.rpc("sync_my_series");
+check("two missed days ends the series early", (await amy.c.from("series").select("status").eq("id", g.id).single()).data?.status === "ended_early");
+check("ended-early series hidden from followers", !(await seenBy(bo, g.id)));
+check("cannot post to an ended series", !!(await post(amy, g.id)).error);
+
+// --- Completion, congratulations and past series
+const { data: c1 } = await amy.c.from("series").insert({ name: "Gym", total_days: 1, timezone: "UTC" }).select().single();
+const cp = await post(amy, c1.id);
+check("last photo completes the series", (await amy.c.from("series").select("status").eq("id", c1.id).single()).data?.status === "completed");
+check("follower sees a just-finished series", await seenBy(bo, c1.id));
+check("follower cannot congratulate an active series", !!(await bo.c.from("congrats").insert({ series_id: s1.id })).error);
+check("follower can congratulate a finished series", !(await bo.c.from("congrats").insert({ series_id: c1.id })).error);
+check("stranger cannot congratulate", !!(await cy.c.from("congrats").insert({ series_id: c1.id })).error);
+check("cannot congratulate yourself", !!(await amy.c.from("congrats").insert({ series_id: c1.id })).error);
+check("owner sees the congratulations", ((await amy.c.from("congrats").select("user_id").eq("series_id", c1.id)).data ?? []).length === 1);
+
+sql(`update series set completed_at = now() - interval '8 days' where id = '${c1.id}'`);
+check("past series hidden from followers", !(await seenBy(bo, c1.id)));
+check("past series posts hidden from followers", (await postsSeenBy(bo, c1.id)) === 0);
+check("past series photo link refused to followers", !(await photoSeenBy(bo, cp.path)));
+check("owner still sees own past series", await seenBy(amy, c1.id));
+check("owner still gets own past photo", await photoSeenBy(amy, cp.path));
+
+console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
+process.exit(failures ? 1 : 0);

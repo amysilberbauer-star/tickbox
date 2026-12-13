@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tickbox
 
-## Getting Started
+Pick a series. Take one photo a day. Tick it off.
 
-First, run the development server:
+Tickbox is an installable web app (PWA) built with Next.js and Supabase, ready to host on Vercel and to wrap as an iOS/Android app later with Capacitor.
+
+## What's in stage 1
+
+- Accounts that stay signed in (email and password), private or public profile
+- Start a series: name, number of days, reminder time, reason, evening nudge
+- In-app camera only, with the date stamped onto each photo
+- One photo and caption per day; day grid, progress, streak and 1 grace day
+- Miss a second day and the series moves to "Ended early"
+- Celebration screen with a shareable collage, and Past series
+
+## Privacy rules (enforced in the database)
+
+All in `supabase/migrations/`:
+
+- Photos are in a private storage bucket. Links are only handed out when the rules allow.
+- A private account's current series are visible only to approved followers. A public account's are visible to signed-in users.
+- A finished series stays visible to followers for 7 days so they can congratulate. After that it is a past series and only the owner can see it. Series that ended early are never shown to others.
+- Dates, day numbers, completion and ending early are set by the database, not the app, so they can't be faked.
+
+`node scripts/test-privacy.mjs` checks all of this against a local Supabase.
+
+## Run it locally
 
 ```bash
+npm install
+npx supabase start          # needs Docker; prints local keys
+cp .env.example .env.local  # use the local URL and publishable key
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Put it online
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Create a free project at supabase.com. In the SQL editor, run the file in `supabase/migrations/` (or `npx supabase link` then `npx supabase db push`).
+2. In Supabase, Authentication > URL Configuration: set the Site URL to your Vercel address.
+3. Push this folder to GitHub and import it at vercel.com. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (Supabase: Project Settings > API) as environment variables.

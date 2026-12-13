@@ -1,0 +1,152 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { localTimeZone } from "@/lib/dates";
+import { RequireAuth } from "@/components/RequireAuth";
+import { Button, ErrorText, Field, Header, Icon, Label, Toggle, cx } from "@/components/ui";
+
+const QUICK = [
+  { label: "Run · 7d", name: "Run series", days: 7 },
+  { label: "Walk · 14d", name: "Walk series", days: 14 },
+  { label: "Stretch · 21d", name: "Stretch series", days: 21 },
+  { label: "Gym · 30d", name: "Gym series", days: 30 },
+  { label: "Read · 30d", name: "Reading series", days: 30 },
+];
+const PRESETS = [7, 14, 21, 30];
+
+export default function NewSeriesPage() {
+  return (
+    <RequireAuth>
+      <NewSeries />
+    </RequireAuth>
+  );
+}
+
+function NewSeries() {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [days, setDays] = useState(7);
+  const [time, setTime] = useState("06:30");
+  const [reason, setReason] = useState("");
+  const [nudge, setNudge] = useState(true);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const setDaysSafe = (n: number) => setDays(Math.max(1, Math.min(365, n)));
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    const { data, error } = await supabase
+      .from("series")
+      .insert({
+        name: name.trim(),
+        total_days: days,
+        reminder_time: time,
+        reason: reason.trim(),
+        evening_nudge: nudge,
+        timezone: localTimeZone(),
+      })
+      .select("id")
+      .single();
+    setBusy(false);
+    if (error) setError(error.message);
+    else router.replace(`/series/${data.id}`);
+  }
+
+  return (
+    <main className="flex flex-1 flex-col">
+      <Header title="Start a new series" back="/" />
+      <form onSubmit={submit} className="safe-bottom flex flex-1 flex-col gap-6 px-5">
+        <div>
+          <Label>Quick start</Label>
+          <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+            {QUICK.map((q) => (
+              <button
+                key={q.label}
+                type="button"
+                onClick={() => {
+                  setName(q.name);
+                  setDays(q.days);
+                }}
+                className={cx(
+                  "h-9 shrink-0 rounded-full border px-4 text-sm font-medium",
+                  name === q.name && days === q.days ? "border-accent bg-accent text-black" : "border-line bg-card",
+                )}
+              >
+                {q.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Field label="Name" placeholder="Run series" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />
+
+        <div>
+          <Label>Days</Label>
+          <div className="flex h-16 items-center justify-between rounded-2xl border border-line bg-card px-2">
+            <button type="button" aria-label="One day fewer" onClick={() => setDaysSafe(days - 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
+              <Icon.Minus />
+            </button>
+            <div className="flex items-baseline gap-1.5">
+              <input
+                aria-label="Number of days"
+                inputMode="numeric"
+                value={days}
+                onChange={(e) => setDaysSafe(Number(e.target.value.replace(/\D/g, "")) || 1)}
+                className="w-14 bg-transparent text-right text-3xl font-bold outline-none"
+              />
+              <span className="text-sm text-muted">days</span>
+            </div>
+            <button type="button" aria-label="One more day" onClick={() => setDaysSafe(days + 1)} className="flex h-11 w-11 items-center justify-center rounded-xl bg-card-2">
+              <Icon.Plus />
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-4 gap-2">
+            {PRESETS.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setDays(n)}
+                className={cx("h-10 rounded-full border text-sm font-medium", days === n ? "border-accent bg-accent text-black" : "border-line bg-card")}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Field label="Reminder time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />
+
+        <Field
+          label="Reason"
+          placeholder="Why are you doing this?"
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          maxLength={200}
+          hint="Shows on your daily notification."
+        />
+
+        <div className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3">
+          <div className="flex-1">
+            <div className="text-[15px] font-semibold">Evening nudge</div>
+            <div className="text-xs text-muted">Remind me at 8 pm if I haven&apos;t posted</div>
+          </div>
+          <Toggle checked={nudge} onChange={setNudge} label="Evening nudge" />
+        </div>
+
+        <p className="text-xs text-muted">
+          One photo a day. You get 1 grace day: miss one day and the series carries on, miss a second and it ends early.
+        </p>
+
+        <ErrorText>{error}</ErrorText>
+        <Button type="submit" disabled={busy || !name.trim()} className="mt-auto mb-2">
+          {busy ? "Starting…" : "Start series"}
+        </Button>
+      </form>
+    </main>
+  );
+}
