@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Button, ErrorText, Field, Header, Label, cx } from "@/components/ui";
+import { Button, ErrorText, Field, Header, PasswordField, Label, cx } from "@/components/ui";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -80,9 +80,8 @@ export default function SignupPage() {
           autoComplete="username"
         />
         <Field label="Email" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-        <Field
+        <PasswordField
           label="Password"
-          type="password"
           placeholder="At least 8 characters"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

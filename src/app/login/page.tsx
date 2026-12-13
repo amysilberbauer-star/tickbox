@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Button, ErrorText, Field, Header } from "@/components/ui";
+import { Button, ErrorText, Field, Header, PasswordField } from "@/components/ui";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -28,9 +28,8 @@ export default function LoginPage() {
       <Header title="Log in" back="/" />
       <form onSubmit={submit} className="safe-bottom flex flex-1 flex-col gap-5 px-5">
         <Field label="Email" type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-        <Field
+        <PasswordField
           label="Password"
-          type="password"
           placeholder="Your password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}

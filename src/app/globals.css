@@ -59,3 +59,17 @@ body {
 .confetti-bit {
   animation: confetti 2.4s ease-out both;
 }
+
+/* Keep autofilled fields dark instead of the browser's yellow. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #fff;
+  -webkit-box-shadow: 0 0 0 1000px #141414 inset;
+  caret-color: #fff;
+}
+
+/* We show our own reveal button. */
+input::-ms-reveal {
+  display: none;
+}
