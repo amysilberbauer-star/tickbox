@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { addDays, localTimeZone, startsLabel, todayIn } from "@/lib/dates";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -42,6 +42,11 @@ function NewSeries() {
   const [pickDate, setPickDate] = useState(() => addDays(todayIn(localTimeZone()), 2));
   const startDate = startChoice === "today" ? today : startChoice === "tomorrow" ? tomorrow : pickDate;
   const [group, setGroup] = useState(false);
+  useEffect(() => {
+    // Opened from "Start a group challenge": /new#group
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (window.location.hash === "#group") setGroup(true);
+  }, []);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -97,7 +102,7 @@ function NewSeries() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <Header title="Start a new series" back="/" />
+      <Header title={group ? "Start a group challenge" : "Start a new series"} back="/" />
       <form onSubmit={submit} className="safe-bottom flex flex-1 flex-col gap-6 px-5">
         <div>
           <Label>Quick start</Label>

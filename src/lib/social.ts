@@ -115,21 +115,44 @@ export async function fetchCurrentSeries(userIds: string[]) {
   });
 }
 
-/** My feed: my own current series plus those of people I follow. */
+/**
+ * My feed: my own current series, those of people I follow, and the series of
+ * everyone in my group challenges.
+ */
 export async function fetchFeed(me: Profile): Promise<FeedItem[]> {
   const { following } = await fetchFollows(me.id);
   const friends = [...following].filter(([, s]) => s === "accepted").map(([id]) => id);
-  const [rows, owners] = await Promise.all([fetchCurrentSeries([me.id, ...friends]), fetchProfiles(friends)]);
+  const { data: mine } = await supabase
+    .from("series")
+    .select("challenge_id")
+    .eq("user_id", me.id)
+    .not("challenge_id", "is", null);
+  const challengeIds = [...new Set((mine ?? []).map((r) => r.challenge_id as string))];
+  const { data: members } = challengeIds.length
+    ? await supabase.from("series").select("user_id").in("challenge_id", challengeIds)
+    : { data: [] };
+  const known = new Set([me.id, ...friends]);
+  const others = [...new Set((members ?? []).map((r) => r.user_id as string))].filter((id) => !known.has(id));
+  const [rows, owners] = await Promise.all([
+    fetchCurrentSeries([me.id, ...friends, ...others]),
+    fetchProfiles([...friends, ...others]),
+  ]);
   owners.set(me.id, me);
-  return rows
-    .filter((r) => owners.has(r.series.user_id))
-    .map((r) => ({ ...r, owner: owners.get(r.series.user_id)! }))
-    // Your own series always come first; then friends', newest photo first.
-    .sort((a, b) => {
-      const mineA = a.owner.id === me.id ? 0 : 1;
-      const mineB = b.owner.id === me.id ? 0 : 1;
-      return mineA - mineB || lastActivity(b) - lastActivity(a);
-    });
+  const otherSet = new Set(others);
+  return (
+    rows
+      .filter((r) => owners.has(r.series.user_id))
+      // People I only know through a challenge: just show their challenge series.
+      .filter((r) => !otherSet.has(r.series.user_id) || challengeIds.includes(r.series.challenge_id ?? ""))
+      .map((r) => ({ ...r, owner: owners.get(r.series.user_id)! }))
+      // My own personal series always come first. Everything else, including
+      // group challenges (mine too), is ordered by newest photo.
+      .sort((a, b) => {
+        const pinA = a.owner.id === me.id && !a.series.challenge_id ? 0 : 1;
+        const pinB = b.owner.id === me.id && !b.series.challenge_id ? 0 : 1;
+        return pinA - pinB || lastActivity(b) - lastActivity(a);
+      })
+  );
 }
 
 function lastActivity(i: { series: Series; posts: Post[] }) {

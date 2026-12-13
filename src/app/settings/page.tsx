@@ -119,6 +119,21 @@ function Settings() {
           </div>
         </Link>
 
+        <div className="grid grid-cols-2 gap-3">
+          <Link href="/stats" className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3">
+            <span className="text-accent">
+              <Icon.Chart />
+            </span>
+            <span className="flex-1 text-[15px] font-semibold">Stats</span>
+            <Icon.Chevron />
+          </Link>
+          <Link href="/groups" className="flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3">
+            <span className="text-lg leading-none">💪</span>
+            <span className="flex-1 text-[15px] font-semibold">Groups</span>
+            <Icon.Chevron />
+          </Link>
+        </div>
+
         <Section title="Privacy">
           <Row
             title="Private account"

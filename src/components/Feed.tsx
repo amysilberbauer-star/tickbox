@@ -92,22 +92,20 @@ export function Feed() {
       )}
 
       <nav className="safe-bottom bottom-bar fixed inset-x-0 z-10 mx-auto w-full max-w-md border-t border-line bg-black/90 backdrop-blur">
-        <div className="flex items-center justify-around pt-2">
-          <Link href="/friends" className="flex w-20 flex-col items-center gap-1 text-[11px] text-white/80">
-            <Icon.AddUser />
-            Add friends
-          </Link>
-          <button
-            onClick={onCamera}
-            aria-label="Post today's photo"
-            className="-mt-8 flex h-[72px] w-[72px] items-center justify-center rounded-full border-4 border-black bg-accent text-black shadow-[0_0_0_2px_var(--color-accent)]"
-          >
-            <Icon.Camera size={28} />
-          </button>
-          <Link href="/past" className="flex w-20 flex-col items-center gap-1 text-[11px] text-white/80">
-            <Icon.Trophy />
-            Past series
-          </Link>
+        <div className="grid grid-cols-5 items-center pt-2">
+          <TabLink href="/friends" label="Friends" icon={<Icon.AddUser />} />
+          <TabLink href="/groups" label="Groups" icon={<Icon.Group />} />
+          <div className="flex justify-center">
+            <button
+              onClick={onCamera}
+              aria-label="Post today's photo"
+              className="-mt-8 flex h-[68px] w-[68px] items-center justify-center rounded-full border-4 border-black bg-accent text-black shadow-[0_0_0_2px_var(--color-accent)]"
+            >
+              <Icon.Camera size={28} />
+            </button>
+          </div>
+          <TabLink href="/past" label="Past series" icon={<Icon.Trophy />} />
+          <TabLink href="/stats" label="Stats" icon={<Icon.Chart />} />
         </div>
       </nav>
 
@@ -133,6 +131,15 @@ export function Feed() {
         </div>
       )}
     </main>
+  );
+}
+
+function TabLink({ href, label, icon }: { href: string; label: string; icon: React.ReactNode }) {
+  return (
+    <Link href={href} className="flex flex-col items-center gap-1 text-[11px] text-white/80">
+      <span className="flex h-6 items-center">{icon}</span>
+      <span className="whitespace-nowrap">{label}</span>
+    </Link>
   );
 }
 

@@ -75,3 +75,41 @@ export function takeNext(): string {
   } catch {}
   return "/";
 }
+
+/** The group challenges I'm in (or finished recently), with everyone's progress. */
+export async function fetchMyChallenges(me: string) {
+  const { data: mine } = await supabase
+    .from("series")
+    .select("*")
+    .eq("user_id", me)
+    .not("challenge_id", "is", null)
+    .order("created_at", { ascending: false });
+  const mySeries = (mine as Series[]) ?? [];
+  const ids = [...new Set(mySeries.map((s) => s.challenge_id!))];
+  if (!ids.length) return [];
+  const [{ data: cs }, { data: all }] = await Promise.all([
+    supabase.from("challenges").select("*").in("id", ids),
+    supabase.from("series").select("*").in("challenge_id", ids),
+  ]);
+  const series = (all as Series[]) ?? [];
+  const sids = series.map((s) => s.id);
+  const [{ data: p }, people] = await Promise.all([
+    sids.length ? supabase.from("posts").select("*").in("series_id", sids).order("day_number") : Promise.resolve({ data: [] }),
+    fetchProfiles([...new Set(series.map((s) => s.user_id))]),
+  ]);
+  const posts = (p as Post[]) ?? [];
+  const challenges = new Map(((cs as Challenge[]) ?? []).map((c) => [c.id, c]));
+  return ids
+    .map((id) => {
+      const challenge = challenges.get(id);
+      if (!challenge) return null;
+      const members = series
+        .filter((s) => s.challenge_id === id && people.has(s.user_id))
+        .map((s) => ({ series: s, posts: posts.filter((x) => x.series_id === s.id), owner: people.get(s.user_id)! }));
+      const my = mySeries.find((s) => s.challenge_id === id)!;
+      const last = Math.max(0, ...members.flatMap((m) => m.posts.map((x) => new Date(x.created_at).getTime())));
+      return { challenge, members, my, last: last || new Date(my.created_at).getTime() };
+    })
+    .filter((x): x is NonNullable<typeof x> => !!x)
+    .sort((a, b) => Number(b.my.status === "active") - Number(a.my.status === "active") || b.last - a.last);
+}
