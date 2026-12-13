@@ -115,7 +115,12 @@ export async function fetchFeed(me: Profile): Promise<FeedItem[]> {
   return rows
     .filter((r) => owners.has(r.series.user_id))
     .map((r) => ({ ...r, owner: owners.get(r.series.user_id)! }))
-    .sort((a, b) => lastActivity(b) - lastActivity(a));
+    // Your own series always come first; then friends', newest photo first.
+    .sort((a, b) => {
+      const mineA = a.owner.id === me.id ? 0 : 1;
+      const mineB = b.owner.id === me.id ? 0 : 1;
+      return mineA - mineB || lastActivity(b) - lastActivity(a);
+    });
 }
 
 function lastActivity(i: { series: Series; posts: Post[] }) {
