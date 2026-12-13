@@ -13,6 +13,8 @@ export type Progress = {
   bestStreak: number;
   canPost: boolean;
   nextDay: number;
+  /** The series hasn't started yet (scheduled for a later day). */
+  upcoming: boolean;
 };
 
 /** Works out progress for a series from its posts, matching the database rules. */
@@ -44,8 +46,9 @@ export function seriesProgress(series: Series, posts: Post[]): Progress {
     bestStreak = Math.max(bestStreak, run);
   });
 
+  const upcoming = series.status === "active" && today < series.start_date;
   const canPost =
-    series.status === "active" && !postedToday && missed <= series.grace_days && done < series.total_days;
+    series.status === "active" && !upcoming && !postedToday && missed <= series.grace_days && done < series.total_days;
 
   return {
     done,
@@ -59,6 +62,7 @@ export function seriesProgress(series: Series, posts: Post[]): Progress {
     bestStreak,
     canPost,
     nextDay: Math.min(done + 1, series.total_days),
+    upcoming,
   };
 }
 

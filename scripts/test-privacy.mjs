@@ -50,7 +50,7 @@ const { data: s1 } = await amy.c
   .insert({ name: "Run series", total_days: 7, reason: "Feel strong", timezone: "Europe/London", start_date: "2020-01-01", status: "completed" })
   .select()
   .single();
-check("series starts today and active, whatever the client sends", s1.status === "active" && s1.start_date !== "2020-01-01");
+check("series starts today and active, whatever the client sends", s1.status === "active" && s1.start_date === sql(`select (now() at time zone 'Europe/London')::date`));
 
 const p1 = await post(amy, s1.id);
 check("first post is day 1", p1.data?.day_number === 1);
@@ -101,6 +101,20 @@ await amy.c.rpc("sync_my_series");
 check("two missed days ends the series early", (await amy.c.from("series").select("status").eq("id", g.id).single()).data?.status === "ended_early");
 check("ended-early series hidden from followers", !(await seenBy(bo, g.id)));
 check("cannot post to an ended series", !!(await post(amy, g.id)).error);
+
+// --- Scheduled start date
+const tomorrow = sql(`select (now() at time zone 'UTC')::date + 1`);
+const { data: sc } = await amy.c.from("series").insert({ name: "Later", total_days: 7, timezone: "UTC", start_date: tomorrow }).select().single();
+check("series can be scheduled to start tomorrow", sc?.start_date === tomorrow);
+check("cannot post before the start date", !!(await post(amy, sc.id)).error);
+await amy.c.rpc("sync_my_series");
+check("scheduled series isn't ended for days before it starts", (await amy.c.from("series").select("status").eq("id", sc.id).single()).data?.status === "active");
+const { data: far } = await amy.c.from("series").insert({ name: "Far", total_days: 7, timezone: "UTC", start_date: "2099-01-01" }).select().single();
+check("start date more than 30 days ahead falls back to today", far?.start_date === sql(`select (now() at time zone 'UTC')::date`));
+const { data: past } = await amy.c.from("series").insert({ name: "Past", total_days: 7, timezone: "UTC", start_date: "2020-01-01" }).select().single();
+check("start date in the past falls back to today", past?.start_date === sql(`select (now() at time zone 'UTC')::date`));
+sql(`update series set start_date = start_date - 1 where id = '${sc.id}'`); // now starts today
+check("posting works once the start date arrives", (await post(amy, sc.id)).data?.day_number === 1);
 
 // --- Completion, congratulations and past series
 const { data: c1 } = await amy.c.from("series").insert({ name: "Gym", total_days: 1, timezone: "UTC" }).select().single();

@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth";
 import { fetchMySeries } from "@/lib/data";
 import { usePhotoUrls } from "@/lib/photos";
 import { seriesProgress } from "@/lib/progress";
+import { startsLabel } from "@/lib/dates";
 import type { Post, Profile, Series } from "@/lib/types";
 import { PhotoTile } from "./Photo";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
@@ -47,7 +48,7 @@ export function Feed() {
     setNote("");
     if (postable.length === 1) router.push(`/series/${postable[0].series.id}/post`);
     else if (postable.length > 1) setPicker(true);
-    else if (activeCount > 0) setNote("You've posted today in every series. See you tomorrow!");
+    else if (activeCount > 0) setNote("Nothing to post right now. Your series are done for today or haven't started yet.");
     else router.push("/new");
   }
 
@@ -175,7 +176,16 @@ function FeedCard({ item }: { item: Item }) {
       </Link>
 
       <div ref={scroller} className="no-scrollbar mt-4 flex snap-x snap-mandatory items-center gap-3 overflow-x-auto px-[22%]">
-        {posts.length === 0 && (
+        {posts.length === 0 && progress.upcoming && (
+          <div className="w-[56%] shrink-0 snap-center">
+            <PhotoTile className="border-2 border-dashed border-line">
+              <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-3 text-center text-sm font-semibold text-muted">
+                {startsLabel(series.start_date, progress.today)}
+              </span>
+            </PhotoTile>
+          </div>
+        )}
+        {posts.length === 0 && !progress.upcoming && (
           <Link href={`/series/${series.id}/post`} className="w-[56%] shrink-0 snap-center">
             <PhotoTile className="border-2 border-dashed border-accent">
               <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-sm font-semibold text-accent">

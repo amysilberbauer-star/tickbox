@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
-import { dateRange, shortDate } from "@/lib/dates";
+import { dateRange, shortDate, startsLabel } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
 import { seriesProgress } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
@@ -105,7 +105,9 @@ function SeriesDetail() {
               Day {p.done} of {p.total}
             </span>
             <span className="text-muted">
-              {active
+              {active && p.upcoming
+                ? `${startsLabel(series.start_date, p.today)} · 1 grace day`
+                : active
                 ? `${p.toGo} ${p.toGo === 1 ? "day" : "days"} to go · ${p.graceLeft} grace ${p.graceLeft === 1 ? "day" : "days"} left`
                 : series.status === "completed"
                   ? `Finished${lastDate ? ` · ${dateRange(posts[0].local_date, lastDate)}` : ""}`
@@ -116,6 +118,12 @@ function SeriesDetail() {
             <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
           </div>
         </div>
+
+        {active && mine && p.upcoming && (
+          <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">
+            {startsLabel(series.start_date, p.today)}. You can post your Day 1 photo from {shortDate(series.start_date)}.
+          </p>
+        )}
 
         {active && mine && p.postedToday && (
           <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm text-accent">Today&apos;s photo is in. See you tomorrow!</p>

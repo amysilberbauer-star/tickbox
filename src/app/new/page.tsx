@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { localTimeZone } from "@/lib/dates";
+import { addDays, localTimeZone, startsLabel, todayIn } from "@/lib/dates";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button, ErrorText, Field, Header, Icon, Label, Toggle, cx } from "@/components/ui";
 
@@ -31,6 +31,11 @@ function NewSeries() {
   const [time, setTime] = useState("06:30");
   const [reason, setReason] = useState("");
   const [nudge, setNudge] = useState(true);
+  const [today] = useState(() => todayIn(localTimeZone()));
+  const tomorrow = addDays(today, 1);
+  const [startChoice, setStartChoice] = useState<"today" | "tomorrow" | "pick">("today");
+  const [pickDate, setPickDate] = useState(() => addDays(todayIn(localTimeZone()), 2));
+  const startDate = startChoice === "today" ? today : startChoice === "tomorrow" ? tomorrow : pickDate;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -49,6 +54,7 @@ function NewSeries() {
         reason: reason.trim(),
         evening_nudge: nudge,
         timezone: localTimeZone(),
+        start_date: startDate,
       })
       .select("id")
       .single();
@@ -117,6 +123,45 @@ function NewSeries() {
               </button>
             ))}
           </div>
+        </div>
+
+        <div>
+          <Label>Start</Label>
+          <div className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ["today", "Today"],
+                ["tomorrow", "Tomorrow"],
+                ["pick", "Pick a date"],
+              ] as const
+            ).map(([key, text]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setStartChoice(key)}
+                className={cx(
+                  "h-10 rounded-full border text-sm font-medium",
+                  startChoice === key ? "border-accent bg-accent text-black" : "border-line bg-card",
+                )}
+              >
+                {text}
+              </button>
+            ))}
+          </div>
+          {startChoice === "pick" && (
+            <input
+              type="date"
+              aria-label="Start date"
+              value={pickDate}
+              min={today}
+              max={addDays(today, 30)}
+              onChange={(e) => e.target.value && setPickDate(e.target.value)}
+              className="mt-2 h-14 w-full rounded-2xl border border-line bg-card px-4 text-[15px] text-white outline-none focus:border-accent"
+            />
+          )}
+          {startDate !== today && (
+            <div className="mt-2 text-xs text-muted">{startsLabel(startDate, today)}. Your Day 1 photo is taken that day.</div>
+          )}
         </div>
 
         <Field label="Reminder time" type="time" value={time} onChange={(e) => setTime(e.target.value)} required />

@@ -5,7 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
-import { stampText } from "@/lib/dates";
+import { stampText, startsLabel } from "@/lib/dates";
 import { seriesProgress } from "@/lib/progress";
 import { captureStampedPhoto } from "@/lib/stamp";
 import { supabase } from "@/lib/supabase";
@@ -45,7 +45,9 @@ function PostFlow() {
         <Header title={series.name} back={`/series/${series.id}`} />
         <div className="space-y-4 px-5">
           <p className="text-muted">
-            {p.postedToday
+            {p.upcoming
+              ? `${startsLabel(series.start_date, p.today)}. Come back then for your Day 1 photo.`
+              : p.postedToday
               ? "You've already posted today's photo. Come back tomorrow for the next one."
               : series.status === "completed"
                 ? "This series is finished."

@@ -50,3 +50,13 @@ export function stampText(date = new Date()): string {
   const mm = String(date.getMinutes()).padStart(2, "0");
   return `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]} ${date.getFullYear()} · ${hh}:${mm}`;
 }
+
+/** "Starts today", "Starts tomorrow" or "Starts Mon 14 Dec". */
+export function startsLabel(start: string, today: string): string {
+  const diff = daysBetween(today, start);
+  if (diff <= 0) return "Started";
+  if (diff === 1) return "Starts tomorrow";
+  const [y, m, d] = start.split("-").map(Number);
+  const wd = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+  return `Starts ${wd} ${d} ${MONTHS[m - 1]}`;
+}
