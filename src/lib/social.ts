@@ -11,6 +11,8 @@ export type FeedItem = {
   posts: Post[];
   owner: Profile;
   congrats: { user_id: string }[];
+  /** Who gave the newest photo a high five. */
+  highFives: string[];
 };
 
 /** Who I follow (and whether it's accepted) and who follows me. */
@@ -89,11 +91,19 @@ export async function fetchCurrentSeries(userIds: string[]) {
     supabase.from("posts").select("*").in("series_id", ids).order("day_number"),
     supabase.from("congrats").select("series_id, user_id").in("series_id", ids),
   ]);
-  return list.map((s) => ({
+  const rows = list.map((s) => ({
     series: s,
     posts: ((posts as Post[]) ?? []).filter((p) => p.series_id === s.id),
     congrats: (congrats ?? []).filter((c) => c.series_id === s.id),
   }));
+  const latestIds = rows.map((r) => r.posts[r.posts.length - 1]?.id).filter(Boolean) as string[];
+  const { data: fives } = latestIds.length
+    ? await supabase.from("high_fives").select("post_id, user_id").in("post_id", latestIds)
+    : { data: [] };
+  return rows.map((r) => {
+    const latest = r.posts[r.posts.length - 1]?.id;
+    return { ...r, highFives: (fives ?? []).filter((f) => f.post_id === latest).map((f) => f.user_id) };
+  });
 }
 
 /** My feed: my own current series plus those of people I follow. */
@@ -132,4 +142,50 @@ export function activityLine(rows: { series: Series; posts: Post[] }[]): string 
     return `${s.series.name} · Week ${p.week} of ${p.weeks}`;
   }
   return `${s.series.name} · Day ${s.posts.length} of ${s.series.total_days}`;
+}
+
+export async function giveHighFive(postId: string) {
+  const { error } = await supabase.from("high_fives").insert({ post_id: postId });
+  if (error && error.code !== "23505") throw error;
+}
+
+export async function takeBackHighFive(me: string, postId: string) {
+  await supabase.from("high_fives").delete().eq("post_id", postId).eq("user_id", me);
+}
+
+export type Notification = {
+  id: string;
+  kind: "high_five" | "congrats" | "follow_request" | "follow" | "follow_accepted";
+  actor_id: string;
+  post_id: string | null;
+  series_id: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+
+export async function unreadCount(): Promise<number> {
+  const { count } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
+  return count ?? 0;
+}
+
+export async function fetchNotifications() {
+  const { data } = await supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(60);
+  const list = (data as Notification[]) ?? [];
+  const seriesIds = [...new Set(list.map((n) => n.series_id).filter(Boolean))] as string[];
+  const postIds = [...new Set(list.map((n) => n.post_id).filter(Boolean))] as string[];
+  const [actors, { data: series }, { data: posts }] = await Promise.all([
+    fetchProfiles([...new Set(list.map((n) => n.actor_id))]),
+    seriesIds.length ? supabase.from("series").select("id, name, frequency").in("id", seriesIds) : Promise.resolve({ data: [] }),
+    postIds.length ? supabase.from("posts").select("id, day_number, local_date").in("id", postIds) : Promise.resolve({ data: [] }),
+  ]);
+  return {
+    list,
+    actors,
+    series: new Map((series ?? []).map((s: { id: string; name: string; frequency: string }) => [s.id, s])),
+    posts: new Map((posts ?? []).map((p: { id: string; day_number: number; local_date: string }) => [p.id, p])),
+  };
+}
+
+export async function markAllRead() {
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).is("read_at", null);
 }

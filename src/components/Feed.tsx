@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
-import { congratulate, fetchFeed, uncongratulate, type FeedItem } from "@/lib/social";
+import { congratulate, fetchFeed, giveHighFive, takeBackHighFive, uncongratulate, unreadCount, type FeedItem } from "@/lib/social";
 import { usePhotoUrls } from "@/lib/photos";
 import { headingLabel, progressLabel, seriesProgress } from "@/lib/progress";
 import { shortDate, startsLabel } from "@/lib/dates";
@@ -19,6 +19,7 @@ export function Feed() {
   const [items, setItems] = useState<Item[] | null>(null);
   const [picker, setPicker] = useState(false);
   const [note, setNote] = useState("");
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     if (!session || !profile) return;
@@ -26,6 +27,7 @@ export function Feed() {
     fetchFeed(profile).then((list) => {
       if (live) setItems(list);
     });
+    unreadCount().then((n) => live && setUnread(n));
     return () => {
       live = false;
     };
@@ -57,6 +59,14 @@ export function Feed() {
         </div>
         <Link href="/new" className="flex h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-black">
           <Icon.Plus /> New series
+        </Link>
+        <Link href="/notifications" aria-label={unread ? `Notifications, ${unread} new` : "Notifications"} className="relative flex h-10 w-10 items-center justify-center rounded-full bg-card-2">
+          <Icon.Bell />
+          {unread > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-[11px] font-bold text-black">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
         </Link>
         <Link href="/settings" aria-label="Settings" className="flex h-10 w-10 items-center justify-center rounded-full bg-card-2">
           <Icon.User />
@@ -156,6 +166,21 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const scroller = useRef<HTMLDivElement>(null);
   const latest = posts[posts.length - 1];
+  const [fives, setFives] = useState(item.highFives ?? []);
+  const fived = fives.includes(me);
+  const [pop, setPop] = useState(false);
+  async function toggleFive() {
+    if (!latest) return;
+    if (fived) {
+      setFives((f) => f.filter((id) => id !== me));
+      await takeBackHighFive(me, latest.id);
+    } else {
+      setFives((f) => [...f, me]);
+      setPop(true);
+      setTimeout(() => setPop(false), 600);
+      await giveHighFive(latest.id).catch(() => setFives((f) => f.filter((id) => id !== me)));
+    }
+  }
   const done = series.status === "completed";
   const progress = seriesProgress(series, posts);
   // Always show at least three tiles: the photos so far (or today's Day 1 slot),
@@ -270,6 +295,31 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
         </Link>
       </div>
       {latest?.caption && <p className="mt-2 px-5 text-[15px]">{latest.caption}</p>}
+      {latest && (
+        <div className="mt-3 flex items-center gap-3 px-5">
+          {!isMine && (
+            <button
+              onClick={toggleFive}
+              aria-pressed={fived}
+              className={cx(
+                "flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold transition active:scale-95",
+                fived ? "border-accent bg-accent text-black" : "border-line text-white",
+              )}
+            >
+              <span className={cx("text-base leading-none", pop && "animate-pop")} aria-hidden>
+                🙌
+              </span>
+              {fived ? "High fived" : "High five"}
+            </button>
+          )}
+          {fives.length > 0 && (
+            <span className="text-sm text-muted">
+              {isMine && "🙌 "}
+              {fives.length} high {fives.length === 1 ? "five" : "fives"}
+            </span>
+          )}
+        </div>
+      )}
     </article>
   );
 }

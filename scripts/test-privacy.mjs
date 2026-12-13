@@ -86,6 +86,21 @@ check("approved follower sees posts", (await postsSeenBy(bo, s1.id)) === 1);
 check("approved follower gets photo link", await photoSeenBy(bo, p1.path));
 check("non-follower still cannot see", !(await seenBy(cy, s1.id)));
 
+// --- High fives and notifications
+const notes = async (u, kind) => ((await u.c.from("notifications").select("*").eq("kind", kind)).data ?? []);
+check("follow request creates a notification", (await notes(amy, "follow_request")).length === 0 && (await notes(bo, "follow_accepted")).length === 1);
+check("follower can high five a photo", !(await bo.c.from("high_fives").insert({ post_id: p1.data.id })).error);
+const hf = await notes(amy, "high_five");
+check("owner gets a high five notification", hf.length === 1 && hf[0].actor_id === bo.id);
+check("others cannot read your notifications", (await bo.c.from("notifications").select("id").eq("user_id", amy.id)).data?.length === 0);
+check("stranger cannot high five a private photo", !!(await cy.c.from("high_fives").insert({ post_id: p1.data.id })).error);
+check("cannot high five your own photo", !!(await amy.c.from("high_fives").insert({ post_id: p1.data.id })).error);
+check("stranger cannot see high fives on a private photo", ((await cy.c.from("high_fives").select("*").eq("post_id", p1.data.id)).data ?? []).length === 0);
+check("can mark notifications read", !(await amy.c.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", hf[0].id)).error);
+check("cannot rewrite a notification", !!(await amy.c.from("notifications").update({ actor_id: amy.id }).eq("id", hf[0].id)).error);
+await bo.c.from("high_fives").delete().eq("post_id", p1.data.id);
+check("taking back a high five removes the notification", (await notes(amy, "high_five")).length === 0);
+
 // --- Public account: visible to signed-in users
 const { data: bs } = await bo.c.from("series").insert({ name: "Walk", total_days: 14, timezone: "UTC" }).select().single();
 check("public account's current series visible to signed-in users", await seenBy(cy, bs.id));
@@ -149,6 +164,7 @@ check("last photo completes the series", (await amy.c.from("series").select("sta
 check("follower sees a just-finished series", await seenBy(bo, c1.id));
 check("follower cannot congratulate an active series", !!(await bo.c.from("congrats").insert({ series_id: s1.id })).error);
 check("follower can congratulate a finished series", !(await bo.c.from("congrats").insert({ series_id: c1.id })).error);
+check("owner gets a congratulations notification", (await notes(amy, "congrats")).length === 1);
 check("stranger cannot congratulate", !!(await cy.c.from("congrats").insert({ series_id: c1.id })).error);
 check("cannot congratulate yourself", !!(await amy.c.from("congrats").insert({ series_id: c1.id })).error);
 check("owner sees the congratulations", ((await amy.c.from("congrats").select("user_id").eq("series_id", c1.id)).data ?? []).length === 1);

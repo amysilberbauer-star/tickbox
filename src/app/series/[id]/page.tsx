@@ -183,11 +183,16 @@ function SeriesDetail() {
           <ButtonLink href={`/series/${series.id}/post`}>{p.weekly ? "Post today's photo" : `Post Day ${p.done + 1} photo`}</ButtonLink>
         </div>
       )}
-      {!active && series.status === "ended_early" && mine && (
-        <div className="px-5 pb-8">
-          <button onClick={() => router.push("/new")} className="w-full text-center text-sm font-semibold text-accent">
-            Start a new series
-          </button>
+      {!(active && mine && p.canPost) && (
+        <div className="safe-bottom fixed inset-x-0 bottom-0 mx-auto w-full max-w-md space-y-2 bg-gradient-to-t from-black via-black to-transparent px-5 pt-6">
+          {!active && series.status === "ended_early" && mine && (
+            <button onClick={() => router.push("/new")} className="w-full py-1 text-center text-sm font-semibold text-accent">
+              Start a new series
+            </button>
+          )}
+          <ButtonLink href="/" variant="outline">
+            Back to home
+          </ButtonLink>
         </div>
       )}
     </main>
