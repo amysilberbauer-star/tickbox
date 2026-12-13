@@ -86,7 +86,7 @@ function Settings() {
             body={profile.is_private ? "Only people you approve can see your series" : "Off means anyone can follow you"}
             right={<Toggle label="Private account" checked={profile.is_private} onChange={(v) => !saving && update({ is_private: v })} />}
           />
-          <Link href="/requests" className="block">
+          <Link href="/friends" className="block">
             <Row
               title="Follow requests"
               body={requests ? `${requests} ${requests === 1 ? "person wants" : "people want"} to follow you` : `No requests · ${followers} ${followers === 1 ? "follower" : "followers"}`}

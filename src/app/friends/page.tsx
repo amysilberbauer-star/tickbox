@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import {
@@ -14,6 +13,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import type { Profile } from "@/lib/types";
 import { FollowButton } from "@/components/FollowButton";
+import { FollowRequests } from "@/components/FollowRequests";
 import { PersonRow } from "@/components/PersonRow";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Header, Spinner } from "@/components/ui";
@@ -33,11 +33,11 @@ function Friends() {
   const me = profile?.id ?? "";
   const [following, setFollowing] = useState<Person[] | null>(null);
   const [suggested, setSuggested] = useState<Person[]>([]);
-  const [requests, setRequests] = useState(0);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Person[] | null>(null);
   const [statuses, setStatuses] = useState<Map<string, FollowStatus>>(new Map());
   const [copied, setCopied] = useState("");
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
     if (!me) return;
@@ -62,7 +62,6 @@ function Friends() {
       const line = (id: string) => activityLine(rows.filter((r) => r.series.user_id === id));
       if (!live) return;
       setStatuses(new Map(fol));
-      setRequests([...followers.values()].filter((s) => s === "pending").length);
       setFollowing(
         followIds
           .filter((id) => profiles.has(id))
@@ -77,7 +76,7 @@ function Friends() {
     return () => {
       live = false;
     };
-  }, [me]);
+  }, [me, version]);
 
   useEffect(() => {
     if (!me) return;
@@ -163,12 +162,16 @@ function Friends() {
               {copied || "Invite friends with a link"}
             </button>
 
-            {requests > 0 && (
-              <Link href="/requests" className="flex items-center justify-between rounded-2xl bg-accent/10 px-4 py-3 text-sm font-semibold text-accent">
-                {requests} {requests === 1 ? "person wants" : "people want"} to follow you
-                <span>Review</span>
-              </Link>
-            )}
+            <section>
+              <FollowRequests
+                me={me}
+                heading
+                onFollowed={(id, st) => {
+                  setStatuses((m) => new Map(m).set(id, st));
+                  setVersion((v) => v + 1);
+                }}
+              />
+            </section>
 
             {following === null ? (
               <Spinner />
