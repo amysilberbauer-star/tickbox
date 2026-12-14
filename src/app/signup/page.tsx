@@ -47,7 +47,8 @@ export default function SignupPage() {
     });
     setBusy(false);
     if (error) {
-      setError(error.message);
+      // Someone took the same username a moment ago (the database refuses duplicates).
+      setError(/database error saving new user/i.test(error.message) ? "That username is taken. Try another." : error.message);
       return;
     }
     if (data.session) router.replace(takeNext());
