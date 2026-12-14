@@ -7,7 +7,8 @@ import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
 import { stampText, startsLabel } from "@/lib/dates";
 import { seriesProgress } from "@/lib/progress";
-import { captureStampedPhoto } from "@/lib/stamp";
+import { photoTakenDate } from "@/lib/exif";
+import { captureStampedPhoto, stampPickedPhoto } from "@/lib/stamp";
 import { supabase } from "@/lib/supabase";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button, ButtonLink, ErrorText, Header, Icon, Spinner } from "@/components/ui";
@@ -82,6 +83,7 @@ function PostFlow() {
       title={series.name}
       subtitle={tag}
       closeHref={`/series/${series.id}`}
+      today={p.today}
       onCapture={(blob) => setPhoto({ blob, url: URL.createObjectURL(blob) })}
     />
   );
@@ -91,11 +93,13 @@ function Camera({
   title,
   subtitle,
   closeHref,
+  today,
   onCapture,
 }: {
   title: string;
   subtitle: string;
   closeHref: string;
+  today: string;
   onCapture: (b: Blob) => void;
 }) {
   const router = useRouter();
@@ -104,6 +108,31 @@ function Camera({
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(() => stampText());
+  const picker = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
+  const [pickError, setPickError] = useState("");
+
+  async function picked(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setPicking(true);
+    setPickError("");
+    try {
+      // Only photos taken today count, checked against the date saved in the photo.
+      const taken = await photoTakenDate(file);
+      if (!taken) {
+        setPickError("We can't tell when that photo was taken, so it can't be used. Pick a photo you took today, or take one now.");
+      } else if (taken !== today) {
+        setPickError("That photo wasn't taken today. Pick one from today, or take one now.");
+      } else {
+        onCapture(await stampPickedPhoto(file, false));
+      }
+    } catch {
+      setPickError("Couldn't open that photo. Try a different one.");
+    }
+    setPicking(false);
+  }
 
   useEffect(() => {
     const t = setInterval(() => setNow(stampText()), 10_000);
@@ -180,10 +209,21 @@ function Camera({
           {now}
         </div>
       </div>
-      <p className="mt-3 px-8 text-center text-xs text-muted">Photos are taken in the app and stamped with today&apos;s date.</p>
+      <p className="mt-3 px-8 text-center text-xs text-muted">
+        Take a photo, or pick one you took today from your camera roll. It&apos;s stamped with today&apos;s date.
+      </p>
+      {pickError && <p className="mt-2 px-8 text-center text-sm text-danger">{pickError}</p>}
+      <input ref={picker} type="file" accept="image/*" className="hidden" onChange={picked} aria-label="Choose from camera roll" />
 
       <div className="safe-bottom mt-auto flex items-center justify-center gap-10 pb-6">
-        <span className="w-11" />
+        <button
+          aria-label="Choose from camera roll"
+          onClick={() => picker.current?.click()}
+          disabled={picking}
+          className="flex h-11 w-11 items-center justify-center rounded-full bg-card-2 disabled:opacity-40"
+        >
+          <Icon.Gallery />
+        </button>
         <button
           aria-label="Take photo"
           onClick={shoot}
