@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { StravaLogo } from "@/components/RunStats";
+import { connectStrava, disconnectStrava, useStravaAccount } from "@/lib/strava";
 import { fetchFollows } from "@/lib/social";
 import { disablePush, enablePush, pushState, type PushState } from "@/lib/push";
 import { useAuth } from "@/lib/auth";
@@ -153,6 +155,8 @@ function Settings() {
           </Link>
         </Section>
 
+        <StravaSection userId={profile.id} />
+
         <Section title="Notifications">
           <Row
             title="Notifications on this phone"
@@ -228,5 +232,101 @@ function Settings() {
         )}
       </div>
     </main>
+  );
+}
+
+const STRAVA_RESULT: Record<string, string> = {
+  connected: "Strava is connected.",
+  cancelled: "Strava wasn't connected.",
+  expired: "That took too long. Please try again.",
+  noactivities: "Tickbox needs to see your activities. Try again and leave \"View data about your activities\" ticked.",
+  failed: "Couldn't connect Strava. Please try again.",
+};
+
+function StravaSection({ userId }: { userId: string }) {
+  const { account, reload } = useStravaAccount(userId);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [confirm, setConfirm] = useState(false);
+
+  useEffect(() => {
+    const r = new URLSearchParams(window.location.search).get("strava");
+    if (r && STRAVA_RESULT[r]) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNote(STRAVA_RESULT[r]);
+      window.history.replaceState(null, "", "/settings");
+    }
+  }, []);
+
+  async function connect() {
+    setBusy(true);
+    setNote("");
+    try {
+      await connectStrava();
+    } catch (e) {
+      setNote((e as Error).message);
+      setBusy(false);
+    }
+  }
+  async function disconnect() {
+    setBusy(true);
+    try {
+      await disconnectStrava();
+      setConfirm(false);
+      setNote("Strava is disconnected. Your Strava stats were removed from Tickbox.");
+      await reload();
+    } catch (e) {
+      setNote((e as Error).message);
+    }
+    setBusy(false);
+  }
+
+  return (
+    <section>
+      <h2 className="mb-2 text-[13px] font-medium text-muted">Connected apps</h2>
+      <div className="overflow-hidden rounded-2xl border border-line bg-card">
+        <div className="flex items-center gap-3 px-4 py-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-[#FC4C02]">
+            <StravaLogo />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[15px] font-semibold">
+              Strava {account && <span className="ml-1 text-[13px] font-medium text-accent">● Connected</span>}
+            </div>
+            <div className="truncate text-xs text-muted">
+              {account ? account.athlete_name || "Your Strava account" : "Add your runs, walks, swims and rides to your photos"}
+            </div>
+          </div>
+          {account === undefined ? null : account ? (
+            <button onClick={() => setConfirm(true)} disabled={busy} className="text-sm text-muted">
+              Disconnect
+            </button>
+          ) : (
+            <button onClick={connect} disabled={busy} className="h-9 shrink-0 rounded-full bg-[#FC4C02] px-4 text-sm font-bold text-white disabled:opacity-50">
+              {busy ? "Opening…" : "Connect"}
+            </button>
+          )}
+        </div>
+        {confirm && (
+          <div className="space-y-2 border-t border-line px-4 py-3 text-sm">
+            <p className="text-muted">Disconnect Strava? The Strava stats on your photos are removed. Stats you typed in stay.</p>
+            <div className="flex gap-2">
+              <button onClick={disconnect} disabled={busy} className="h-9 rounded-full bg-danger px-4 font-semibold text-black">
+                {busy ? "Disconnecting…" : "Disconnect"}
+              </button>
+              <button onClick={() => setConfirm(false)} className="h-9 rounded-full border border-line px-4 font-semibold">
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-muted">
+        {note ||
+          (account
+            ? "Turn Strava on for a running, walking, swimming or cycling series. Only you see your Strava stats."
+            : "Opens Strava so you can sign in and allow Tickbox. Only you see your Strava stats. Friends see the km and time you type in.")}
+      </p>
+    </section>
   );
 }

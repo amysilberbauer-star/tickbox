@@ -14,6 +14,9 @@ import { seriesProgress, weekIndex } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 import { PhotoTile } from "@/components/Photo";
 import { ReminderPrompt } from "@/components/ReminderPrompt";
+import { KindSelect, StravaToggle } from "@/components/SeriesKind";
+import { totalUpTo } from "@/components/RunStats";
+import { useMyRuns } from "@/lib/strava";
 import { RequireAuth } from "@/components/RequireAuth";
 import { ButtonLink, Card, Header, Icon, Spinner } from "@/components/ui";
 
@@ -31,6 +34,10 @@ function SeriesDetail() {
   const { session } = useAuth();
   const { series, posts, loading, missing, reload } = useSeries(id);
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
+  const runs = useMyRuns(
+    posts.map((p) => p.id),
+    !!series?.activity && series.user_id === session?.user.id,
+  );
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [endError, setEndError] = useState("");
   const [open, setOpen] = useState<Post | null>(null);
@@ -186,6 +193,8 @@ function SeriesDetail() {
           <div className="grid grid-cols-3 gap-2.5">{tiles}</div>
         )}
 
+        {active && mine && <StatsSettings series={series} userId={session!.user.id} onSaved={reload} />}
+
         {series.status === "completed" && mine && (
           <ButtonLink href={`/series/${series.id}/complete`} variant="outline">
             See celebration
@@ -239,6 +248,8 @@ function SeriesDetail() {
           me={session.user.id}
           url={urls[open.photo_path]}
           onClose={() => setOpen(null)}
+          run={runs[open.id]}
+          totalMetres={totalUpTo(posts, open, runs, series.activity)}
         />
       )}
     </main>
@@ -321,6 +332,26 @@ function WeeklyGrid({
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** Which stats the photos can show, and Strava, for a series you've started. */
+function StatsSettings({ series, userId, onSaved }: { series: Series; userId: string; onSaved: () => void }) {
+  const [error, setError] = useState("");
+  async function save(patch: Partial<Pick<Series, "activity" | "use_strava">>) {
+    setError("");
+    const next = { activity: series.activity, use_strava: series.use_strava, ...patch };
+    if (!next.activity || next.activity === "read") next.use_strava = false;
+    const { error: e } = await supabase.from("series").update(next).eq("id", series.id);
+    if (e) setError("Couldn't save. Try again.");
+    onSaved();
+  }
+  return (
+    <div className="space-y-3">
+      <KindSelect activity={series.activity} onChange={(a) => save({ activity: a })} />
+      <StravaToggle userId={userId} activity={series.activity} useStrava={series.use_strava} onUseStrava={(on) => save({ use_strava: on })} />
+      {error && <p className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
