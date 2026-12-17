@@ -17,11 +17,22 @@ export function ServiceWorker() {
  * really lands compared with the part of the screen you can see, and expose
  * the difference as --bar-lift. It's 0 everywhere this bug doesn't happen,
  * including the Home Screen app.
+ *
+ * The Home Screen app has no address bar, and there iOS reports shifting
+ * viewport sizes while you scroll (rubber-banding), which made the bar jump.
+ * So the fix is switched off there.
  */
 export function ViewportFix() {
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv) return;
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (standalone) {
+      document.documentElement.style.setProperty("--bar-lift", "0px");
+      return;
+    }
     const probe = document.createElement("div");
     probe.style.cssText = "position:fixed;left:0;bottom:0;width:1px;height:1px;pointer-events:none;visibility:hidden";
     document.body.appendChild(probe);

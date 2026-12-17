@@ -45,6 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </AuthProvider>
         <ServiceWorker />
         <ViewportFix />
+        <div className="status-bar-cover" aria-hidden />
       </body>
     </html>
   );

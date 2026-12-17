@@ -17,11 +17,13 @@
 }
 
 html,
+html,
 body {
   background: #000;
   color: #fff;
 }
 
+html,
 body {
   font-family: var(--font-sans);
   -webkit-tap-highlight-color: transparent;
@@ -79,4 +81,15 @@ input::-ms-reveal {
    Safari's floating address bar, so we lift it by the hidden amount. */
 .bottom-bar {
   bottom: var(--bar-lift, 0px);
+}
+
+/* With the translucent status bar the page runs under the clock, so keep a
+   solid strip there and scrolled content slides underneath it. */
+.status-bar-cover {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: env(safe-area-inset-top);
+  background: #000;
+  z-index: 50;
+  pointer-events: none;
 }
