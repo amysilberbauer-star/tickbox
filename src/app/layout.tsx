@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
+import { PullToRefresh } from "@/components/PullToRefresh";
 import { ServiceWorker, ViewportFix } from "@/components/ServiceWorker";
 
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </AuthProvider>
         <ServiceWorker />
         <ViewportFix />
+        <PullToRefresh />
         <div className="status-bar-cover" aria-hidden />
       </body>
     </html>

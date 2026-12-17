@@ -63,12 +63,12 @@ export function StatsOverlay({
         ? `${formatDistance(totalMetres)} km total`
         : "";
   const line = [time, extra].filter(Boolean).join(" · ");
-  // Everything sits bottom right, clear of the date stamp in the bottom-left corner.
+  // Bottom right, lifted above the date stamp burned into the bottom of the photo.
   return (
     <div
       className={cx(
         "pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-end bg-gradient-to-t from-black/60 to-transparent",
-        big ? "p-3 pt-12" : "p-1.5 pt-6",
+        big ? "px-3 pt-12 pb-[14%]" : "px-1.5 pt-6 pb-[14%]",
       )}
     >
       {run?.polyline && (
@@ -92,7 +92,7 @@ export function StatsOverlay({
 function PagesOverlay({ pages, total, big }: { pages: number; total?: number; big: boolean }) {
   if (!pages) return null;
   return (
-    <div className={cx("pointer-events-none absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-black/60 to-transparent", big ? "p-3 pt-12" : "p-1.5 pt-6")}>
+    <div className={cx("pointer-events-none absolute inset-x-0 bottom-0 flex justify-end bg-gradient-to-t from-black/60 to-transparent", big ? "px-3 pt-12 pb-[14%]" : "px-1.5 pt-6 pb-[14%]")}>
       <span className="text-right leading-none [text-shadow:0_1px_6px_rgba(0,0,0,.6)]">
         <span className={cx("block font-black tracking-tight", big ? "text-[34px]" : "text-[17px]")}>
           {Math.round(pages).toLocaleString("en-GB")}
