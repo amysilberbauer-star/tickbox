@@ -26,6 +26,9 @@ export async function POST(request: Request) {
   webpush.setVapidDetails(new URL(request.url).origin.replace(/^http:/, "https:"), pub, priv);
 
   const db = adminClient();
+  // Missed-day notices first, so they go out in this same run.
+  const missed = await db.rpc("check_missed_days");
+  if (missed.error) return Response.json({ error: missed.error.message }, { status: 500 });
   const [reminders, alerts] = await Promise.all([
     db.rpc("reminders_due"),
     db.rpc("pending_push_notifications"),

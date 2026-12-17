@@ -57,6 +57,28 @@ function Notifications() {
 }
 
 function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }) {
+  if (n.kind === "grace_used" || n.kind === "ended_early") {
+    const ended = n.kind === "ended_early";
+    return (
+      <Link href={n.series_id ? `/series/${n.series_id}` : "/"} className="flex items-start gap-3 border-b border-line py-3">
+        <span
+          className={cx(
+            "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg",
+            ended ? "bg-danger/15" : "bg-accent/15",
+          )}
+          aria-hidden
+        >
+          {ended ? "⏹" : "⏳"}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold">{ended ? "Series ended early" : data.series.get(n.series_id ?? "")?.frequency === "weekly" ? "Grace week used" : "Grace day used"}</p>
+          <p className="text-sm leading-snug text-white/85">{n.preview}</p>
+          <p className="mt-0.5 text-xs text-muted">{timeAgo(n.created_at)}</p>
+        </div>
+        <span className={cx("mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full", n.read_at ? "bg-transparent" : "bg-accent")} />
+      </Link>
+    );
+  }
   const series = n.series_id ? data.series.get(n.series_id) : undefined;
   const post = n.post_id ? data.posts.get(n.post_id) : undefined;
   const seriesName = series?.name;
