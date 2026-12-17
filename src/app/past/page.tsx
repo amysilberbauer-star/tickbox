@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { buildCollage } from "@/lib/collage";
+import { buildCollage, buildStoryCollage } from "@/lib/collage";
 import { CollagePreview } from "@/components/CollagePreview";
 import { useAuth } from "@/lib/auth";
 import { fetchMySeries } from "@/lib/data";
@@ -86,6 +86,7 @@ function PastCard({ item }: { item: Item }) {
   const extra = posts.length - preview.length;
   const [showCollage, setShowCollage] = useState(false);
   const makeCollage = useCallback(() => buildCollage(series, posts), [series, posts]);
+  const makeStory = useCallback(() => buildStoryCollage(series, posts), [series, posts]);
 
   return (
     <div className="rounded-2xl border border-line bg-card">
@@ -150,6 +151,7 @@ function PastCard({ item }: { item: Item }) {
       {showCollage && (
         <CollagePreview
           build={makeCollage}
+          buildStory={makeStory}
           name={series.name}
           text={`${series.name}: ${posts.length} days done on Tickbox`}
           onClose={() => setShowCollage(false)}

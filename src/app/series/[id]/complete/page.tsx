@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { fetchProfiles } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 import { useSeries } from "@/lib/data";
-import { buildCollage } from "@/lib/collage";
+import { buildCollage, buildStoryCollage } from "@/lib/collage";
 import { CollagePreview } from "@/components/CollagePreview";
 import { dateRange, shortDate } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
@@ -36,6 +36,7 @@ function Complete() {
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
   const [preview, setPreview] = useState(false);
   const makeCollage = useCallback(() => buildCollage(series!, posts), [series, posts]);
+  const makeStory = useCallback(() => buildStoryCollage(series!, posts), [series, posts]);
   const [cheers, setCheers] = useState<string[]>([]);
 
   useEffect(() => {
@@ -135,6 +136,7 @@ function Complete() {
       {preview && (
         <CollagePreview
           build={makeCollage}
+          buildStory={makeStory}
           name={series.name}
           text={`${series.name}: ${posts.length} days done on Tickbox`}
           onClose={() => setPreview(false)}

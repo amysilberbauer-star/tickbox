@@ -11,11 +11,14 @@ import { Icon } from "./ui";
  */
 export function CollagePreview({
   build,
+  buildStory,
   name,
   text,
   onClose,
 }: {
   build: () => Promise<Blob>;
+  /** Optional 9:16 version for Instagram and other stories. */
+  buildStory?: () => Promise<Blob>;
   name: string;
   text: string;
   onClose: () => void;
@@ -24,11 +27,16 @@ export function CollagePreview({
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [sharing, setSharing] = useState(false);
+  const [format, setFormat] = useState<"post" | "story">("post");
+  const maker = format === "story" && buildStory ? buildStory : build;
 
   useEffect(() => {
     let live = true;
     let made = "";
-    build()
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUrl("");
+    setBlob(null);
+    maker()
       .then((b) => {
         if (!live) return;
         made = URL.createObjectURL(b);
@@ -40,14 +48,14 @@ export function CollagePreview({
       live = false;
       if (made) URL.revokeObjectURL(made);
     };
-  }, [build]);
+  }, [maker]);
 
   async function share() {
     if (!blob) return;
     setSharing(true);
     setError("");
     try {
-      await shareImage(blob, name, text);
+      await shareImage(blob, format === "story" ? `${name} story` : name, text);
     } catch (e) {
       if ((e as Error).name !== "AbortError") setError("Couldn't open sharing. Try again.");
     }
@@ -62,6 +70,25 @@ export function CollagePreview({
         </button>
         <h2 className="text-lg font-bold">Your collage</h2>
       </header>
+      {buildStory && (
+        <div className="mx-4 mb-3 grid grid-cols-2 rounded-full bg-card p-1">
+          {(
+            [
+              ["post", "Full collage"],
+              ["story", "Story (9:16)"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              onClick={() => setFormat(k)}
+              aria-pressed={format === k}
+              className={`h-9 rounded-full text-sm font-semibold ${format === k ? "bg-accent text-black" : "text-muted"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto px-4">
         {url ? (
           <img src={url} alt={`Collage of ${name}`} className="w-full rounded-2xl border border-line" />

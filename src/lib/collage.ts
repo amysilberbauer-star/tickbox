@@ -274,3 +274,111 @@ export async function buildGroupCollage(
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not build collage"))), "image/jpeg", 0.9),
   );
 }
+
+/**
+ * A 9:16 (1080×1920) version for Instagram and other stories. Everything
+ * important sits inside the middle area, clear of the story app's buttons at
+ * the top and bottom. The grid shrinks to fit however many photos there are.
+ */
+export async function buildStoryCollage(series: Series, posts: Post[]): Promise<Blob> {
+  const urls = await signPhotos(posts.map((p) => p.photo_path));
+  const images = await loadImages(
+    posts.map((p) => p.photo_path),
+    urls,
+  );
+  const p = seriesProgress(series, posts);
+  const unit = p.weekly ? "week" : "day";
+  const graceUsed = Math.min(p.missed, series.grace_days);
+  const first = posts[0]?.local_date;
+  const last = posts[posts.length - 1]?.local_date;
+
+  const W = 1080;
+  const H = 1920;
+  const pad = 64;
+  const safeTop = 240;
+  const safeBottom = 300;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = "top";
+
+  // Header.
+  let y = safeTop;
+  ctx.fillStyle = "#7dd87f";
+  ctx.font = "700 30px Inter, system-ui, sans-serif";
+  ctx.fillText("SERIES COMPLETE ✓", pad, y);
+  ctx.fillStyle = "#fff";
+  ctx.font = "800 72px Inter, system-ui, sans-serif";
+  ctx.fillText(fit(ctx, series.name, W - pad * 2), pad, y + 44);
+  ctx.fillStyle = "#9a9a9a";
+  ctx.font = "500 30px Inter, system-ui, sans-serif";
+  ctx.fillText(
+    `${posts.length} ${posts.length === 1 ? "photo" : "photos"} · ${p.bestStreak} ${unit} streak · ${graceUsed}/${series.grace_days} grace`,
+    pad,
+    y + 132,
+  );
+  if (first && last) {
+    ctx.fillText(dateRange(first, last), pad, y + 174);
+  }
+  y += 240;
+
+  // Grid that fits the space left.
+  const footer = 110;
+  const areaW = W - pad * 2;
+  const areaH = H - safeBottom - footer - y;
+  const gap = 8;
+  let cols = 1;
+  for (cols = 1; cols <= 12; cols++) {
+    const tw = (areaW - gap * (cols - 1)) / cols;
+    const rows = Math.ceil(Math.max(posts.length, 1) / cols);
+    if (rows * tw * (4 / 3) + gap * (rows - 1) <= areaH) break;
+  }
+  const tileW = (areaW - gap * (cols - 1)) / cols;
+  const tileH = tileW * (4 / 3);
+  const rows = Math.ceil(Math.max(posts.length, 1) / cols);
+  const gridH = rows * tileH + gap * (rows - 1);
+  const top = y + (areaH - gridH) / 2;
+  images.forEach((img, i) => {
+    const x = pad + (i % cols) * (tileW + gap);
+    const ty = top + Math.floor(i / cols) * (tileH + gap);
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(x, ty, tileW, tileH, Math.min(16, tileW / 8));
+    ctx.clip();
+    ctx.fillStyle = "#1c1c1c";
+    ctx.fillRect(x, ty, tileW, tileH);
+    if (img) ctx.drawImage(img, x, ty, tileW, tileH);
+    ctx.restore();
+  });
+
+  // Footer: tick badge and name.
+  const fy = H - safeBottom - 70;
+  ctx.fillStyle = "#7dd87f";
+  ctx.beginPath();
+  ctx.roundRect(pad, fy, 56, 56, 16);
+  ctx.fill();
+  ctx.strokeStyle = "#000";
+  ctx.lineWidth = 7;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  ctx.moveTo(pad + 15, fy + 29);
+  ctx.lineTo(pad + 25, fy + 39);
+  ctx.lineTo(pad + 42, fy + 19);
+  ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 36px Inter, system-ui, sans-serif";
+  ctx.fillText("tickbox", pad + 74, fy + 8);
+  ctx.fillStyle = "#9a9a9a";
+  ctx.font = "500 26px Inter, system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("One photo a day", W - pad, fy + 16);
+  ctx.textAlign = "left";
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not build collage"))), "image/jpeg", 0.9),
+  );
+}
