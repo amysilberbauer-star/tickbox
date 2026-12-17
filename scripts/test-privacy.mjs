@@ -268,5 +268,37 @@ for (let i = 0; i < 16 && !limited; i++) {
 check("16th comment in 5 minutes is refused", limited);
 check("bad push address refused", !!(await cy.c.from("push_subscriptions").insert({ endpoint: "http://169.254.169.254/x", p256dh: "a", auth: "b" })).error);
 
+// --- Stats on photos and Strava
+resetRates();
+const { data: rs } = await amy.c.from("series").insert({ name: "Run stats " + run, total_days: 10, reminder_time: "07:00", timezone: "UTC", activity: "run" }).select().single();
+check("series can be a running series", rs?.activity === "run");
+check("a gym series can't use Strava", !!(await amy.c.from("series").insert({ name: "Gym", total_days: 5, reminder_time: "07:00", timezone: "UTC", use_strava: true })).error);
+check("a reading series can't use Strava", !!(await amy.c.from("series").insert({ name: "Read", total_days: 5, reminder_time: "07:00", timezone: "UTC", activity: "read", use_strava: true })).error);
+check("unknown kind of series refused", !!(await amy.c.from("series").insert({ name: "X", total_days: 5, reminder_time: "07:00", timezone: "UTC", activity: "yoga" })).error);
+check("can switch Strava on later", !(await amy.c.from("series").update({ use_strava: true }).eq("id", rs.id)).error);
+resetRates();
+const rpPath = `${amy.id}/${rs.id}/${crypto.randomUUID()}.jpg`;
+await amy.c.storage.from("photos").upload(rpPath, jpeg, { contentType: "image/jpeg" });
+const rp = await amy.c.from("posts").insert({ series_id: rs.id, photo_path: rpPath, caption: "run", stat_value: 5.2, stat_seconds: 1860 }).select().single();
+// Blocking earlier removed the follow; follow again.
+resetRates();
+await bo.c.from("follows").insert({ follower_id: bo.id, followee_id: amy.id });
+await amy.c.from("follows").update({ status: "accepted" }).eq("follower_id", bo.id).eq("followee_id", amy.id);
+check("post with typed-in stats", !rp.error && Number(rp.data.stat_value) === 5.2);
+check("silly distance refused", !!(await amy.c.from("posts").update({ stat_value: -3 }).eq("id", rp.data.id)).error);
+check("owner can fix stats later", !(await amy.c.from("posts").update({ stat_value: 5.4 }).eq("id", rp.data.id)).error);
+check("friend sees typed-in stats", Number((await bo.c.from("posts").select("stat_value").eq("id", rp.data.id).single()).data?.stat_value) === 5.4);
+check("friend can't change my stats", ((await bo.c.from("posts").update({ stat_value: 99 }).eq("id", rp.data.id).select()).data ?? []).length === 0);
+sql(`insert into strava_accounts (user_id, athlete_id, athlete_name) values ('${amy.id}', ${Date.now()}, 'Amy S.')`);
+sql(`insert into strava_tokens (user_id, access_token, refresh_token, expires_at) values ('${amy.id}', 'secret-a', 'secret-r', now())`);
+sql(`insert into post_runs (post_id, user_id, activity_id, distance_m, moving_s) values ('${rp.data.id}', '${amy.id}', 1, 5234, 1864)`);
+check("I can see my Strava connection", ((await amy.c.from("strava_accounts").select("*")).data ?? []).length === 1);
+check("others can't see my Strava connection", ((await bo.c.from("strava_accounts").select("*").eq("user_id", amy.id)).data ?? []).length === 0);
+check("Strava tokens unreadable even by their owner", !!(await amy.c.from("strava_tokens").select("*")).error || ((await amy.c.from("strava_tokens").select("*")).data ?? []).length === 0);
+check("I see my own Strava run", ((await amy.c.from("post_runs").select("*").eq("post_id", rp.data.id)).data ?? []).length === 1);
+check("friend can't see my Strava run", ((await bo.c.from("post_runs").select("*").eq("post_id", rp.data.id)).data ?? []).length === 0);
+check("app can't write Strava runs directly", !!(await amy.c.from("post_runs").insert({ post_id: rp.data.id, user_id: amy.id, activity_id: 2 })).error);
+check("app can't fake a Strava connection", !!(await bo.c.from("strava_accounts").insert({ user_id: bo.id, athlete_id: 42 })).error);
+
 console.log(failures ? `\n${failures} check(s) failed` : "\nAll checks passed");
 process.exit(failures ? 1 : 0);

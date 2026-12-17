@@ -3,16 +3,19 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth";
+import { ActivityPicker, guessActivity } from "@/components/ActivityPicker";
+import type { Activity } from "@/lib/types";
 import { addDays, localTimeZone, startsLabel, todayIn } from "@/lib/dates";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button, ErrorText, Field, Header, Icon, Label, Toggle, cx } from "@/components/ui";
 
-type Quick = { label: string; name: string; weekly: boolean; days?: number; perWeek?: number; weeks?: number };
+type Quick = { label: string; name: string; weekly: boolean; days?: number; perWeek?: number; weeks?: number; activity?: Activity };
 const QUICK: Quick[] = [
-  { label: "Run · 7d", name: "Run series", weekly: false, days: 7 },
-  { label: "Daily reading · 30d", name: "Daily reading", weekly: false, days: 30 },
+  { label: "Run · 7d", name: "Run series", weekly: false, days: 7, activity: "run" },
+  { label: "Daily reading · 30d", name: "Daily reading", weekly: false, days: 30, activity: "read" },
   { label: "Gym · 3× a week", name: "Gym series", weekly: true, perWeek: 3, weeks: 4 },
-  { label: "Walk · 14d", name: "Walk series", weekly: false, days: 14 },
+  { label: "Walk · 14d", name: "Walk series", weekly: false, days: 14, activity: "walk" },
   { label: "Stretch · 21d", name: "Stretch series", weekly: false, days: 21 },
 ];
 const PRESETS = [7, 14, 21, 30];
@@ -42,6 +45,19 @@ function NewSeries() {
   const [pickDate, setPickDate] = useState(() => addDays(todayIn(localTimeZone()), 2));
   const startDate = startChoice === "today" ? today : startChoice === "tomorrow" ? tomorrow : pickDate;
   const [group, setGroup] = useState(false);
+  const { session } = useAuth();
+  const [activity, setActivity] = useState<Activity | null>(null);
+  const [activityPicked, setActivityPicked] = useState(false);
+  const [useStrava, setUseStrava] = useState(false);
+  const pickActivity = (a: Activity | null) => {
+    setActivity(a);
+    setActivityPicked(true);
+  };
+  const onName = (v: string) => {
+    setName(v);
+    // Guess the kind of series from its name, until you pick one yourself.
+    if (!activityPicked) setActivity(guessActivity(v));
+  };
   useEffect(() => {
     // Opened from "Start a group challenge": /new#group
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -92,6 +108,8 @@ function NewSeries() {
         evening_nudge: nudge,
         timezone: localTimeZone(),
         start_date: startDate,
+        activity,
+        use_strava: useStrava && !!activity && activity !== "read",
       })
       .select("id")
       .single();
@@ -113,6 +131,8 @@ function NewSeries() {
                 type="button"
                 onClick={() => {
                   setName(q.name);
+                  setActivity(q.activity ?? null);
+                  setActivityPicked(false);
                   setWeekly(q.weekly);
                   if (q.weekly) {
                     setPerWeek(q.perWeek!);
@@ -130,7 +150,9 @@ function NewSeries() {
           </div>
         </div>
 
-        <Field label="Name" placeholder="Run series" value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} />
+        <Field label="Name" placeholder="Run series" value={name} onChange={(e) => onName(e.target.value)} required maxLength={60} />
+
+        <ActivityPicker userId={session?.user.id} activity={activity} onActivity={pickActivity} useStrava={useStrava} onUseStrava={setUseStrava} />
 
         <div>
           <Label>How often</Label>

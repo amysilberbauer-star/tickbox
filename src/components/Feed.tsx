@@ -9,6 +9,8 @@ import { usePhotoUrls } from "@/lib/photos";
 import { headingLabel, progressLabel, seriesProgress } from "@/lib/progress";
 import { shortDate, startsLabel } from "@/lib/dates";
 import { PhotoTile } from "./Photo";
+import { StatsOverlay, totalUpTo } from "./RunStats";
+import { useMyRuns } from "@/lib/strava";
 import { PhotoSheet } from "./PhotoSheet";
 import type { Post } from "@/lib/types";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
@@ -173,6 +175,11 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
     }
   }
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
+  // Your own Strava stats. Friends only ever see the stats typed in.
+  const runs = useMyRuns(
+    posts.map((p) => p.id),
+    isMine && !!series.activity,
+  );
   const scroller = useRef<HTMLDivElement>(null);
   const latest = posts[posts.length - 1];
   const [fives, setFives] = useState(item.highFives ?? []);
@@ -291,6 +298,9 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
                     <Icon.Check size={14} />
                   </span>
                 )}
+                {isLatest && (
+                  <StatsOverlay post={p} run={runs[p.id]} activity={series.activity} totalMetres={totalUpTo(posts, p, runs, series.activity)} />
+                )}
               </PhotoTile>
             </button>
           );
@@ -369,6 +379,8 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
           url={urls[open.photo_path]}
           onClose={() => setOpen(null)}
           onChange={onSheetChange}
+          run={runs[open.id]}
+          totalMetres={totalUpTo(posts, open, runs, series.activity)}
         />
       )}
     </article>

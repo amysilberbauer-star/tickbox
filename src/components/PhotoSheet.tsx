@@ -14,7 +14,10 @@ import {
   takeBackHighFive,
   type Comment,
 } from "@/lib/social";
-import type { Post, Profile, Series } from "@/lib/types";
+import type { Post, PostRun, Profile, Series } from "@/lib/types";
+import { supabase } from "@/lib/supabase";
+import { StatsOverlay, StravaCredit } from "./RunStats";
+import { StatsInput, draftFrom, readStats, statsText } from "./StatsInput";
 import { ReportSheet } from "./ReportSheet";
 import { Avatar, Icon, cx } from "./ui";
 
@@ -27,7 +30,11 @@ export function PhotoSheet({
   url,
   onClose,
   onChange,
+  run,
+  totalMetres,
 }: {
+  run?: PostRun;
+  totalMetres?: number;
   post: Post;
   series: Series;
   owner: Profile;
@@ -46,6 +53,23 @@ export function PhotoSheet({
   const listEnd = useRef<HTMLDivElement>(null);
   const isMine = owner.id === me;
   const { profile } = useAuth();
+  // Typed-in stats can be added or fixed later by the owner.
+  const [typed, setTyped] = useState({ stat_value: post.stat_value, stat_seconds: post.stat_seconds });
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(() => draftFrom(post.stat_value, post.stat_seconds));
+  const [statsError, setStatsError] = useState("");
+  const shown = { ...post, ...typed };
+
+  async function saveStats() {
+    if (!series.activity) return;
+    const v = readStats(draft, series.activity);
+    if (typeof v === "string") return setStatsError(v);
+    setStatsError("");
+    const { error: e } = await supabase.from("posts").update(v).eq("id", post.id);
+    if (e) return setStatsError("Couldn't save. Try again.");
+    setTyped(v);
+    setEditing(false);
+  }
 
   useEffect(() => {
     let live = true;
@@ -119,8 +143,42 @@ export function PhotoSheet({
       <div className="flex-1 overflow-y-auto">
         <div className="relative mx-4 aspect-[3/4] overflow-hidden rounded-3xl bg-card-2">
           {url && <img src={url} alt={`${series.name} ${label}`} className="absolute inset-0 h-full w-full object-cover" />}
+          <StatsOverlay post={shown} run={isMine ? run : undefined} activity={series.activity} totalMetres={totalMetres} size="lg" />
         </div>
         <div className="space-y-3 px-4 py-3">
+          {isMine && run && <StravaCredit />}
+          {isMine && series.activity && (
+            <div className="rounded-2xl border border-line bg-card px-4 py-3 text-sm">
+              {editing ? (
+                <div className="space-y-2">
+                  <div className="text-[13px] text-muted">{series.activity === "read" ? "Pages read" : "Distance and time"} (optional, friends see this)</div>
+                  <StatsInput activity={series.activity} value={draft} onChange={setDraft} />
+                  {statsError && <p className="text-danger">{statsError}</p>}
+                  <div className="flex gap-2">
+                    <button onClick={saveStats} className="h-9 rounded-full bg-accent px-4 font-semibold text-black">
+                      Save
+                    </button>
+                    <button onClick={() => setEditing(false)} className="h-9 rounded-full border border-line px-4 font-semibold">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3">
+                  <span className="flex-1 text-muted">
+                    {typed.stat_value || typed.stat_seconds
+                      ? `Friends see: ${statsText(series.activity, typed.stat_value, typed.stat_seconds)}`
+                      : series.activity === "read"
+                        ? "Pages (optional)"
+                        : "Distance and time (optional)"}
+                  </span>
+                  <button onClick={() => setEditing(true)} className="font-semibold text-accent">
+                    {typed.stat_value || typed.stat_seconds ? "Edit" : "Add"}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
           {post.caption && <p className="text-[15px]">{post.caption}</p>}
           <div className="flex items-center gap-3">
             {!isMine && (

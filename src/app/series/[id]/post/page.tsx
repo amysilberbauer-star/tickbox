@@ -10,6 +10,12 @@ import { seriesProgress } from "@/lib/progress";
 import { photoTakenDate } from "@/lib/exif";
 import { captureStampedPhoto, stampPickedPhoto } from "@/lib/stamp";
 import { supabase } from "@/lib/supabase";
+import { attachRun, isSport, todaysRuns, type TodayRun } from "@/lib/strava";
+import { formatDistance, formatDuration } from "@/lib/runFormat";
+import type { Series } from "@/lib/types";
+import { RouteIcon, StravaCredit } from "@/components/RunStats";
+import { StatsInput, emptyStats, readStats } from "@/components/StatsInput";
+import Link from "next/link";
 import { RequireAuth } from "@/components/RequireAuth";
 import { Button, ButtonLink, ErrorText, Header, Icon, Spinner } from "@/components/ui";
 
@@ -70,6 +76,7 @@ function PostFlow() {
     : `Day ${day} of ${series.total_days}`;
   return photo ? (
     <Compose
+      series={series}
       seriesId={series.id}
       seriesName={series.name}
       tag={tag}
@@ -249,6 +256,7 @@ function Camera({
 }
 
 function Compose({
+  series,
   seriesId,
   seriesName,
   tag,
@@ -257,6 +265,7 @@ function Compose({
   photo,
   onRetake,
 }: {
+  series: Series;
   seriesId: string;
   seriesName: string;
   tag: string;
@@ -269,8 +278,17 @@ function Compose({
   const [caption, setCaption] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const activity = series.activity;
+  const [showStats, setShowStats] = useState(false);
+  const [stats, setStats] = useState(emptyStats);
+  const strava = useTodaysRun(series);
 
   async function post() {
+    const typed = activity && showStats ? readStats(stats, activity) : { stat_value: null, stat_seconds: null };
+    if (typeof typed === "string") {
+      setError(typed);
+      return;
+    }
     setBusy(true);
     setError("");
     const path = `${userId}/${seriesId}/${crypto.randomUUID()}.jpg`;
@@ -280,13 +298,18 @@ function Compose({
       setError("Couldn't upload the photo. Check your connection and try again.");
       return;
     }
-    const { error } = await supabase.from("posts").insert({ series_id: seriesId, photo_path: path, caption: caption.trim() });
+    const { data: made, error } = await supabase
+      .from("posts")
+      .insert({ series_id: seriesId, photo_path: path, caption: caption.trim(), ...typed })
+      .select("id")
+      .single();
     if (error) {
       await supabase.storage.from("photos").remove([path]);
       setBusy(false);
       setError(error.message);
       return;
     }
+    if (strava.chosen && made) await attachRun(made.id, strava.chosen.id).catch(() => false);
     const { data: s } = await supabase.from("series").select("status").eq("id", seriesId).single();
     router.replace(s?.status === "completed" ? `/series/${seriesId}/complete` : `/series/${seriesId}`);
   }
@@ -315,11 +338,111 @@ function Compose({
           />
           <div className="text-right text-xs text-muted">{caption.length} / 150</div>
         </label>
+        {series.use_strava && isSport(activity) && <StravaRun strava={strava} activity={activity} />}
+        {activity &&
+          (showStats ? (
+            <div>
+              <div className="mb-2 flex items-center text-[13px] font-medium text-muted">
+                <span className="flex-1">{activity === "read" ? "Pages read" : "Distance and time"} · optional, friends see this</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowStats(false);
+                    setStats(emptyStats);
+                  }}
+                  className="text-muted underline"
+                >
+                  Remove
+                </button>
+              </div>
+              <StatsInput activity={activity} value={stats} onChange={setStats} />
+            </div>
+          ) : (
+            <button type="button" onClick={() => setShowStats(true)} className="flex items-center gap-1.5 self-start text-sm font-semibold text-accent">
+              <Icon.Plus /> {activity === "read" ? "Add pages read" : "Add distance and time"} <span className="font-normal text-muted">(optional)</span>
+            </button>
+          ))}
         <ErrorText>{error}</ErrorText>
         <Button onClick={post} disabled={busy} className="mt-auto mb-2">
           {busy ? "Posting…" : cta}
         </Button>
       </div>
     </main>
+  );
+}
+
+type StravaState = { loading: boolean; connected: boolean; runs: TodayRun[]; chosen: TodayRun | null; error: string; pick: (r: TodayRun | null) => void };
+
+/** Today's Strava activity for this series, picked automatically. Only you see it. */
+function useTodaysRun(series: Series): StravaState {
+  const on = series.use_strava && isSport(series.activity);
+  const [state, setState] = useState({ loading: on, connected: true, runs: [] as TodayRun[], error: "" });
+  const [chosen, setChosen] = useState<TodayRun | null>(null);
+  useEffect(() => {
+    if (!on) return;
+    let live = true;
+    todaysRuns(series.id).then((r) => {
+      if (!live) return;
+      setState({ loading: false, connected: r.connected, runs: r.runs ?? [], error: r.error ?? "" });
+      // The longest one, if there are a few.
+      const best = [...(r.runs ?? [])].sort((a, b) => b.distance_m - a.distance_m)[0];
+      setChosen(best ?? null);
+    });
+    return () => {
+      live = false;
+    };
+  }, [on, series.id]);
+  return { ...state, chosen, pick: setChosen };
+}
+
+function StravaRun({ strava, activity }: { strava: StravaState; activity: string }) {
+  const noun = activity === "ride" ? "ride" : activity === "swim" ? "swim" : activity === "walk" ? "walk" : "run";
+  if (strava.loading) return <p className="text-sm text-muted">Looking for today&apos;s {noun} on Strava…</p>;
+  if (!strava.connected)
+    return (
+      <p className="text-sm text-muted">
+        Strava isn&apos;t connected.{" "}
+        <Link href="/settings" className="font-semibold text-accent">
+          Connect it in Settings
+        </Link>
+      </p>
+    );
+  if (!strava.runs.length)
+    return (
+      <p className="text-sm text-muted">
+        {strava.error || `No ${noun} on Strava yet today. If you post now, it's added when it syncs.`}
+      </p>
+    );
+  return (
+    <div className="space-y-2">
+      {strava.runs.map((r) => {
+        const on = strava.chosen?.id === r.id;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            onClick={() => strava.pick(on ? null : r)}
+            className={`flex w-full items-center gap-3 rounded-2xl border bg-card px-3 py-2.5 text-left ${on ? "border-accent" : "border-line"}`}
+          >
+            <span className="rounded-lg bg-card-2 p-1">
+              <RouteIcon polyline={r.polyline} size={32} />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{r.name || "Strava activity"}</span>
+              <span className="block text-xs text-muted">
+                {activity === "swim" ? `${Math.round(r.distance_m).toLocaleString("en-GB")} m` : `${formatDistance(r.distance_m)} km`} ·{" "}
+                {formatDuration(r.moving_s)} · {on ? "added" : "tap to add"}
+              </span>
+            </span>
+            {on && (
+              <span className="text-accent">
+                <Icon.Check />
+              </span>
+            )}
+          </button>
+        );
+      })}
+      <StravaCredit />
+    </div>
   );
 }
