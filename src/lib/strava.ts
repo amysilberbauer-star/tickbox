@@ -4,12 +4,12 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import type { Activity, PostRun } from "./types";
 
-export const ACTIVITIES: { id: Activity; label: string; emoji: string }[] = [
-  { id: "run", label: "Running", emoji: "🏃" },
-  { id: "walk", label: "Walking", emoji: "🚶" },
-  { id: "swim", label: "Swimming", emoji: "🏊" },
-  { id: "ride", label: "Cycling", emoji: "🚴" },
-  { id: "read", label: "Reading", emoji: "📖" },
+export const ACTIVITIES: { id: Activity; label: string }[] = [
+  { id: "run", label: "Running" },
+  { id: "walk", label: "Walking" },
+  { id: "swim", label: "Swimming" },
+  { id: "ride", label: "Cycling" },
+  { id: "read", label: "Reading" },
 ];
 /** Strava only has the sports. */
 export const isSport = (a: Activity | null): a is Exclude<Activity, "read"> => !!a && a !== "read";

@@ -40,7 +40,7 @@ export function ActivityPicker({
       <div className="flex flex-wrap gap-2">
         {ACTIVITIES.map((a) => (
           <button key={a.id} type="button" onClick={() => onActivity(activity === a.id ? null : a.id)} className={chip(activity === a.id)}>
-            {a.emoji} {a.label}
+            {a.label}
           </button>
         ))}
         <button type="button" onClick={() => onActivity(null)} className={chip(activity === null)}>
