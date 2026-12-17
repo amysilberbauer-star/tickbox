@@ -102,6 +102,11 @@ function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }
         sub = `${seriesName} · ${series?.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number}`}`;
       if (n.series_id) href = `/series/${n.series_id}`;
       break;
+    case "group_post":
+      text = <>posted {n.preview ?? "a photo"} 💪</>;
+      if (seriesName) sub = seriesName;
+      href = series?.challenge_id ? `/challenge/${series.challenge_id}` : n.series_id ? `/series/${n.series_id}` : href;
+      break;
     case "challenge_join":
       text = <>joined your challenge{seriesName ? ` “${seriesName}”` : ""} 💪</>;
       href = series?.challenge_id ? `/challenge/${series.challenge_id}` : n.series_id ? `/series/${n.series_id}` : href;

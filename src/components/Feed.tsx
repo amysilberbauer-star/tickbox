@@ -12,6 +12,7 @@ import { PhotoTile } from "./Photo";
 import { StatsOverlay, totalUpTo } from "./RunStats";
 import { useMyRuns } from "@/lib/strava";
 import { PhotoSheet } from "./PhotoSheet";
+import { GroupFeedCard } from "./GroupFeedCard";
 import type { Post } from "@/lib/types";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
 
@@ -43,6 +44,22 @@ export function Feed() {
     [mine],
   );
   const activeCount = mine.filter((i) => i.series.status === "active").length;
+  // A group challenge is one post, placed where its most recent member is.
+  const cards = useMemo(() => {
+    const out: (Item | Item[])[] = [];
+    const groups = new Map<string, Item[]>();
+    for (const item of items ?? []) {
+      const cid = item.series.challenge_id;
+      if (!cid) out.push(item);
+      else if (groups.has(cid)) groups.get(cid)!.push(item);
+      else {
+        const list = [item];
+        groups.set(cid, list);
+        out.push(list);
+      }
+    }
+    return out;
+  }, [items]);
 
   function onCamera() {
     setNote("");
@@ -83,7 +100,13 @@ export function Feed() {
         ) : mine.length === 0 && items.length === 0 ? (
           <EmptyFeed />
         ) : (
-          items.map((item) => <FeedCard key={item.series.id} item={item} me={session!.user.id} />)
+          cards.map((card) =>
+            Array.isArray(card) ? (
+              <GroupFeedCard key={card[0].series.challenge_id} items={card} me={session!.user.id} />
+            ) : (
+              <FeedCard key={card.series.id} item={card} me={session!.user.id} />
+            ),
+          )
         )}
       </div>
 

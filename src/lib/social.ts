@@ -192,7 +192,7 @@ export async function takeBackHighFive(me: string, postId: string) {
 
 export type Notification = {
   id: string;
-  kind: "high_five" | "congrats" | "follow_request" | "follow" | "follow_accepted" | "comment" | "challenge_join" | "grace_used" | "ended_early";
+  kind: "high_five" | "congrats" | "follow_request" | "follow" | "follow_accepted" | "comment" | "challenge_join" | "grace_used" | "ended_early" | "group_post";
   actor_id: string;
   post_id: string | null;
   series_id: string | null;

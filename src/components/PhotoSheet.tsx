@@ -32,7 +32,10 @@ export function PhotoSheet({
   onChange,
   run,
   totalMetres,
+  pager,
 }: {
+  /** Flick between several people's photos (a group day pile). */
+  pager?: { index: number; total: number; onPrev: () => void; onNext: () => void };
   run?: PostRun;
   totalMetres?: number;
   post: Post;
@@ -59,6 +62,7 @@ export function PhotoSheet({
   const [draft, setDraft] = useState(() => draftFrom(post.stat_value, post.stat_seconds));
   const [statsError, setStatsError] = useState("");
   const shown = { ...post, ...typed };
+  const swipeX = useRef<number | null>(null);
 
   async function saveStats() {
     if (!series.activity) return;
@@ -141,10 +145,38 @@ export function PhotoSheet({
       </header>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="relative mx-4 aspect-[3/4] overflow-hidden rounded-3xl bg-card-2">
+        <div
+          className="relative mx-4 aspect-[3/4] touch-pan-y overflow-hidden rounded-3xl bg-card-2"
+          onTouchStart={pager ? (e) => (swipeX.current = e.touches[0].clientX) : undefined}
+          onTouchEnd={
+            pager
+              ? (e) => {
+                  const start = swipeX.current;
+                  swipeX.current = null;
+                  if (start === null) return;
+                  const dx = e.changedTouches[0].clientX - start;
+                  if (dx < -40 && pager.index < pager.total - 1) pager.onNext();
+                  else if (dx > 40 && pager.index > 0) pager.onPrev();
+                }
+              : undefined
+          }
+        >
           {url && <img src={url} alt={`${series.name} ${label}`} className="absolute inset-0 h-full w-full object-cover" />}
           <StatsOverlay post={shown} run={isMine ? run : undefined} activity={series.activity} totalMetres={totalMetres} size="lg" />
+          {pager && pager.index > 0 && (
+            <button aria-label="Previous photo" onClick={pager.onPrev} className="absolute inset-y-0 left-0 w-1/4" />
+          )}
+          {pager && pager.index < pager.total - 1 && (
+            <button aria-label="Next photo" onClick={pager.onNext} className="absolute inset-y-0 right-0 w-1/4" />
+          )}
         </div>
+        {pager && pager.total > 1 && (
+          <div className="mt-3 flex items-center justify-center gap-1.5" aria-label={`Photo ${pager.index + 1} of ${pager.total}`}>
+            {Array.from({ length: pager.total }, (_, i) => (
+              <span key={i} className={cx("h-1 w-5 rounded-full", i === pager.index ? "bg-white" : "bg-line")} />
+            ))}
+          </div>
+        )}
         <div className="space-y-3 px-4 py-3">
           {isMine && run && <StravaCredit />}
           {isMine && series.activity && (
