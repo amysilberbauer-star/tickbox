@@ -59,10 +59,10 @@ begin
     return format('You missed another day''s photo for %s, so it has ended early. Each series gets %s, and this was your second miss. It''s saved in Past series, and you can start a new one any time.',
                   s.name, grace);
   end if;
-  return format('You missed %s for %s, so you''ve used your %s. Miss another day and this series ends early.',
+  return format('Your grace day covered %s on %s. Snap today''s photo to stay on track. Miss one more day and the series ends.',
                 case when not exists (select 1 from public.posts p where p.series_id = s.id and p.local_date = today - 1)
-                     then 'yesterday''s photo' else 'a day''s photo' end,
-                s.name, grace);
+                     then 'yesterday' else 'a missed day' end,
+                s.name);
 end;
 $$;
 
@@ -143,7 +143,7 @@ as $$
   select
     p.user_id,
     case p.kind
-      when 'grace_used' then coalesce(s.name, 'Tickbox') || ': grace used'
+      when 'grace_used' then case when s.frequency = 'weekly' then 'You missed a week, but you''re still in it 💪' else 'You missed a day, but you''re still in it 💪' end
       when 'ended_early' then coalesce(s.name, 'Tickbox') || ' ended early'
       else 'Tickbox'
     end,

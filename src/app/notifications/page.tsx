@@ -71,7 +71,7 @@ function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }
           {ended ? "⏹" : "⏳"}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold">{ended ? "Series ended early" : data.series.get(n.series_id ?? "")?.frequency === "weekly" ? "Grace week used" : "Grace day used"}</p>
+          <p className="text-[15px] font-semibold">{ended ? "Series ended early" : data.series.get(n.series_id ?? "")?.frequency === "weekly" ? "You missed a week, but you're still in it 💪" : "You missed a day, but you're still in it 💪"}</p>
           <p className="text-sm leading-snug text-white/85">{n.preview}</p>
           <p className="mt-0.5 text-xs text-muted">{timeAgo(n.created_at)}</p>
         </div>
