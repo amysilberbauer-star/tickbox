@@ -94,3 +94,14 @@ revoke all on public.strava_accounts, public.strava_tokens, public.post_runs, pu
 revoke all on public.strava_tokens, public.strava_events_seen from authenticated;
 revoke insert, update, delete on public.strava_accounts, public.post_runs from authenticated;
 grant select on public.strava_accounts, public.post_runs to authenticated;
+
+-- Series that already exist: work out the kind from the name, the same way
+-- the app does for new series.
+update public.series set activity = case
+    when name ~* '\m(run|runs|running|runner|jog|jogs|jogging|5k|10k|parkrun|marathon)\M' then 'run'
+    when name ~* '\m(walk|walks|walking|hike|hikes|hiking|steps|stroll)\M' then 'walk'
+    when name ~* '\m(swim|swims|swimming|laps|pool)\M' then 'swim'
+    when name ~* '\m(cycle|cycles|cycling|bike|bikes|biking|ride|rides|riding)\M' then 'ride'
+    when name ~* '\m(read|reads|reading|book|books|pages|novel)\M' then 'read'
+  end
+ where activity is null;

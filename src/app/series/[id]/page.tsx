@@ -14,7 +14,7 @@ import { seriesProgress, weekIndex } from "@/lib/progress";
 import { supabase } from "@/lib/supabase";
 import { PhotoTile } from "@/components/Photo";
 import { ReminderPrompt } from "@/components/ReminderPrompt";
-import { ActivityPicker } from "@/components/ActivityPicker";
+import { KindSelect, StravaToggle } from "@/components/SeriesKind";
 import { totalUpTo } from "@/components/RunStats";
 import { useMyRuns } from "@/lib/strava";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -336,9 +336,8 @@ function WeeklyGrid({
   );
 }
 
-/** Change the kind of series and the Strava switch after starting. */
+/** Which stats the photos can show, and Strava, for a series you've started. */
 function StatsSettings({ series, userId, onSaved }: { series: Series; userId: string; onSaved: () => void }) {
-  const [open, setOpen] = useState(false);
   const [error, setError] = useState("");
   async function save(patch: Partial<Pick<Series, "activity" | "use_strava">>) {
     setError("");
@@ -348,33 +347,11 @@ function StatsSettings({ series, userId, onSaved }: { series: Series; userId: st
     if (e) setError("Couldn't save. Try again.");
     onSaved();
   }
-  if (!open)
-    return (
-      <button onClick={() => setOpen(true)} className="flex w-full items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-left">
-        <span className="flex-1">
-          <span className="block text-[15px] font-semibold">Stats on photos</span>
-          <span className="block text-xs text-muted">
-            {series.activity
-              ? `On${series.use_strava ? ", with your Strava" : ""}. Adding them is always optional.`
-              : "Off. Turn on for running, walking, swimming, cycling or reading."}
-          </span>
-        </span>
-        <Icon.Chevron />
-      </button>
-    );
   return (
-    <div className="rounded-2xl border border-line bg-card p-4">
-      <ActivityPicker
-        userId={userId}
-        activity={series.activity}
-        onActivity={(a) => save({ activity: a })}
-        useStrava={series.use_strava}
-        onUseStrava={(on) => save({ use_strava: on })}
-      />
-      {error && <p className="mt-2 text-sm text-danger">{error}</p>}
-      <button onClick={() => setOpen(false)} className="mt-3 text-sm font-semibold text-accent">
-        Done
-      </button>
+    <div className="space-y-3">
+      <KindSelect activity={series.activity} onChange={(a) => save({ activity: a })} />
+      <StravaToggle userId={userId} activity={series.activity} useStrava={series.use_strava} onUseStrava={(on) => save({ use_strava: on })} />
+      {error && <p className="text-sm text-danger">{error}</p>}
     </div>
   );
 }

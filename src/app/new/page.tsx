@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/lib/auth";
-import { ActivityPicker, guessActivity } from "@/components/ActivityPicker";
+import { KindSelect, StravaToggle, guessActivity } from "@/components/SeriesKind";
 import type { Activity } from "@/lib/types";
 import { addDays, localTimeZone, startsLabel, todayIn } from "@/lib/dates";
 import { RequireAuth } from "@/components/RequireAuth";
@@ -46,18 +46,13 @@ function NewSeries() {
   const startDate = startChoice === "today" ? today : startChoice === "tomorrow" ? tomorrow : pickDate;
   const [group, setGroup] = useState(false);
   const { session } = useAuth();
-  const [activity, setActivity] = useState<Activity | null>(null);
-  const [activityPicked, setActivityPicked] = useState(false);
+  // Stats on photos come from the kind of series, worked out from the name
+  // (or the quick-start chip). It can be changed later on the series page.
+  // Chosen by hand (or by a quick-start chip) for a given name; otherwise guessed.
+  const [chosenKind, setChosenKind] = useState<{ name: string; activity: Activity | null } | null>(null);
+  const activity: Activity | null = chosenKind && chosenKind.name === name ? chosenKind.activity : guessActivity(name);
   const [useStrava, setUseStrava] = useState(false);
-  const pickActivity = (a: Activity | null) => {
-    setActivity(a);
-    setActivityPicked(true);
-  };
-  const onName = (v: string) => {
-    setName(v);
-    // Guess the kind of series from its name, until you pick one yourself.
-    if (!activityPicked) setActivity(guessActivity(v));
-  };
+  const onName = (v: string) => setName(v);
   useEffect(() => {
     // Opened from "Start a group challenge": /new#group
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -131,8 +126,7 @@ function NewSeries() {
                 type="button"
                 onClick={() => {
                   setName(q.name);
-                  setActivity(q.activity ?? null);
-                  setActivityPicked(false);
+                  setChosenKind(q.activity ? { name: q.name, activity: q.activity } : null);
                   setWeekly(q.weekly);
                   if (q.weekly) {
                     setPerWeek(q.perWeek!);
@@ -151,8 +145,6 @@ function NewSeries() {
         </div>
 
         <Field label="Name" placeholder="Run series" value={name} onChange={(e) => onName(e.target.value)} required maxLength={60} />
-
-        <ActivityPicker userId={session?.user.id} activity={activity} onActivity={pickActivity} useStrava={useStrava} onUseStrava={setUseStrava} />
 
         <div>
           <Label>How often</Label>
@@ -272,6 +264,9 @@ function NewSeries() {
           </div>
           <Toggle checked={group} onChange={setGroup} label="Group challenge" />
         </div>
+
+        <KindSelect activity={activity} onChange={(a) => setChosenKind({ name, activity: a })} />
+        <StravaToggle userId={session?.user.id} activity={activity} useStrava={useStrava} onUseStrava={setUseStrava} />
 
         <p className="text-xs text-muted">
           {weekly
