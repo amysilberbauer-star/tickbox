@@ -6,6 +6,8 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { fetchChallenge, inviteUrl } from "@/lib/challenges";
+import { buildGroupCollage } from "@/lib/collage";
+import { CollagePreview } from "@/components/CollagePreview";
 import { shortDate, startsLabel } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
 import { scheduleLabel, seriesProgress } from "@/lib/progress";
@@ -28,6 +30,7 @@ function ChallengeDetail() {
   const me = session?.user.id;
   const [data, setData] = useState<Data | null | undefined>(undefined);
   const [copied, setCopied] = useState("");
+  const [preview, setPreview] = useState(false);
   const latestPaths = (data?.members ?? []).map((m) => m.posts[m.posts.length - 1]?.photo_path).filter(Boolean) as string[];
   const urls = usePhotoUrls(latestPaths);
 
@@ -54,6 +57,14 @@ function ChallengeDetail() {
     .sort((a, b) => b.p.done - a.p.done || (a.owner.id === me ? -1 : b.owner.id === me ? 1 : 0));
   const mine = rows.find((r) => r.owner.id === me && r.series.status === "active");
   const today = rows[0]?.p.today;
+
+  const finished = rows.some((r) => r.series.status === "completed");
+  const makeCollage = () =>
+    buildGroupCollage(
+      challenge.name,
+      `${scheduleLabel(challenge)} · ${rows.length} ${rows.length === 1 ? "person" : "people"}`,
+      rows.map((r) => ({ name: r.owner.display_name, done: r.p.done, total: r.p.total, posts: r.posts })),
+    );
 
   async function share() {
     const url = inviteUrl(challenge.invite_code);
@@ -153,6 +164,17 @@ function ChallengeDetail() {
           </div>
         </section>
 
+        {finished && (
+          <div>
+            <button
+              onClick={() => setPreview(true)}
+              className="flex h-14 w-full items-center justify-center gap-2 rounded-full bg-accent text-[15px] font-semibold text-black disabled:opacity-50"
+            >
+              <Icon.Share /> Share group collage
+            </button>
+          </div>
+        )}
+
         {mine && mine.p.canPost && (
           <ButtonLink href={`/series/${mine.series.id}/post`}>{mine.p.weekly ? "Post today's photo" : `Post Day ${mine.p.done + 1} photo`}</ButtonLink>
         )}
@@ -161,6 +183,14 @@ function ChallengeDetail() {
           {challenge.frequency === "weekly" ? "week" : "day"}.
         </p>
       </div>
+      {preview && (
+        <CollagePreview
+          build={makeCollage}
+          name={challenge.name}
+          text={`Our "${challenge.name}" challenge on Tickbox`}
+          onClose={() => setPreview(false)}
+        />
+      )}
     </main>
   );
 }

@@ -158,3 +158,119 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, max: number, font: st
   if (line) lines.push(line);
   return lines.slice(0, 3);
 }
+
+/** Opens the phone's share sheet with the image, or downloads it on a computer. */
+export async function shareImage(blob: Blob, name: string, text: string) {
+  const file = new File([blob], `${name.replace(/\W+/g, "-").toLowerCase()}-tickbox.jpg`, { type: "image/jpeg" });
+  if (navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file], title: name, text });
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function loadImages(paths: string[], urls: Record<string, string>) {
+  return Promise.all(
+    paths.map(
+      (p) =>
+        new Promise<HTMLImageElement | null>((resolve) => {
+          if (!urls[p]) return resolve(null);
+          const img = new Image();
+          img.crossOrigin = "anonymous";
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = urls[p];
+        }),
+    ),
+  );
+}
+
+/** One image with every member's photos from a group challenge, a row per person. */
+export async function buildGroupCollage(
+  name: string,
+  subtitle: string,
+  members: { name: string; done: number; total: number; posts: Post[] }[],
+): Promise<Blob> {
+  const urls = await signPhotos(members.flatMap((m) => m.posts.map((p) => p.photo_path)));
+  const images = await Promise.all(members.map((m) => loadImages(m.posts.map((p) => p.photo_path), urls)));
+
+  const W = 1080;
+  const pad = 48;
+  const gap = 8;
+  const most = Math.max(1, ...members.map((m) => m.posts.length));
+  const cols = most <= 5 ? 5 : most <= 7 ? 7 : most <= 10 ? 10 : 10;
+  const tileW = (W - pad * 2 - gap * (cols - 1)) / cols;
+  const tileH = tileW * (4 / 3);
+  const headerH = 250;
+  const nameH = 64;
+  const blockH = (m: { posts: Post[] }) => nameH + Math.max(1, Math.ceil(m.posts.length / cols)) * (tileH + gap) + 28;
+  const H = headerH + members.reduce((h, m) => h + blockH(m), 0) + 90;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+  ctx.textBaseline = "top";
+
+  ctx.fillStyle = "#7dd87f";
+  ctx.font = "700 30px Inter, system-ui, sans-serif";
+  ctx.fillText("💪 GROUP CHALLENGE", pad, 60);
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 64px Inter, system-ui, sans-serif";
+  ctx.fillText(fit(ctx, name, W - pad * 2), pad, 110);
+  ctx.fillStyle = "#9a9a9a";
+  ctx.font = "500 28px Inter, system-ui, sans-serif";
+  ctx.fillText(subtitle, pad, 190);
+
+  let y = headerH;
+  members.forEach((m, mi) => {
+    ctx.fillStyle = "#fff";
+    ctx.font = "700 34px Inter, system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText(fit(ctx, m.name, W - pad * 2 - 200), pad, y + 10);
+    ctx.fillStyle = m.done >= m.total ? "#7dd87f" : "#9a9a9a";
+    ctx.font = "700 30px Inter, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText(`${m.done}/${m.total}${m.done >= m.total ? " ✓" : ""}`, W - pad, y + 14);
+    ctx.textAlign = "left";
+    const top = y + nameH;
+    if (!m.posts.length) {
+      ctx.fillStyle = "#141414";
+      ctx.beginPath();
+      ctx.roundRect(pad, top, W - pad * 2, tileH, 14);
+      ctx.fill();
+    }
+    images[mi].forEach((img, i) => {
+      const x = pad + (i % cols) * (tileW + gap);
+      const ty = top + Math.floor(i / cols) * (tileH + gap);
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(x, ty, tileW, tileH, 12);
+      ctx.clip();
+      ctx.fillStyle = "#1c1c1c";
+      ctx.fillRect(x, ty, tileW, tileH);
+      if (img) ctx.drawImage(img, x, ty, tileW, tileH);
+      ctx.restore();
+    });
+    y += blockH(m);
+  });
+
+  ctx.fillStyle = "#7dd87f";
+  ctx.font = "700 30px Inter, system-ui, sans-serif";
+  ctx.fillText("tickbox", pad, H - 66);
+  ctx.fillStyle = "#9a9a9a";
+  ctx.font = "500 24px Inter, system-ui, sans-serif";
+  ctx.textAlign = "right";
+  ctx.fillText("One photo a day, together", W - pad, H - 62);
+  ctx.textAlign = "left";
+
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Could not build collage"))), "image/jpeg", 0.9),
+  );
+}

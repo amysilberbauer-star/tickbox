@@ -1,11 +1,12 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { fetchProfiles } from "@/lib/social";
 import { supabase } from "@/lib/supabase";
 import { useSeries } from "@/lib/data";
 import { buildCollage } from "@/lib/collage";
+import { CollagePreview } from "@/components/CollagePreview";
 import { dateRange, shortDate } from "@/lib/dates";
 import { usePhotoUrls } from "@/lib/photos";
 import { scheduleLabel, seriesProgress } from "@/lib/progress";
@@ -33,8 +34,8 @@ function Complete() {
   const { id } = useParams<{ id: string }>();
   const { series, posts, loading } = useSeries(id);
   const urls = usePhotoUrls(posts.map((p) => p.photo_path));
-  const [sharing, setSharing] = useState(false);
-  const [shareError, setShareError] = useState("");
+  const [preview, setPreview] = useState(false);
+  const makeCollage = useCallback(() => buildCollage(series!, posts), [series, posts]);
   const [cheers, setCheers] = useState<string[]>([]);
 
   useEffect(() => {
@@ -55,27 +56,6 @@ function Complete() {
   const p = seriesProgress(series, posts);
   const first = posts[0]?.local_date;
   const last = posts[posts.length - 1]?.local_date;
-
-  async function share() {
-    setSharing(true);
-    setShareError("");
-    try {
-      const blob = await buildCollage(series!, posts);
-      const file = new File([blob], `${series!.name.replace(/\W+/g, "-").toLowerCase()}-tickbox.jpg`, { type: "image/jpeg" });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: series!.name, text: `${series!.name}: ${posts.length} days done on Tickbox` });
-      } else {
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      }
-    } catch (e) {
-      if ((e as Error).name !== "AbortError") setShareError("Couldn't make the collage. Try again.");
-    }
-    setSharing(false);
-  }
 
   return (
     <main className="relative flex flex-1 flex-col overflow-hidden">
@@ -140,14 +120,26 @@ function Complete() {
       </div>
 
       <div className="safe-bottom mt-auto space-y-3 px-5 pt-6">
-        {shareError && <p className="text-center text-sm text-danger">{shareError}</p>}
-        <Button onClick={share} disabled={sharing}>
-          <Icon.Share /> {sharing ? "Making collage…" : "Share your collage"}
+        <Button onClick={() => setPreview(true)}>
+          <Icon.Share /> Share your collage
         </Button>
+        {series.challenge_id && (
+          <ButtonLink href={`/challenge/${series.challenge_id}`} variant="outline">
+            💪 Group collage with everyone&apos;s photos
+          </ButtonLink>
+        )}
         <ButtonLink href="/past" variant="outline" className="mb-2">
           View past series
         </ButtonLink>
       </div>
+      {preview && (
+        <CollagePreview
+          build={makeCollage}
+          name={series.name}
+          text={`${series.name}: ${posts.length} days done on Tickbox`}
+          onClose={() => setPreview(false)}
+        />
+      )}
     </main>
   );
 }
