@@ -76,6 +76,16 @@ export function PhotoSheet({
     setEditing(false);
   }
 
+  // Stop the feed behind from scrolling (and showing its scroll bar) while this is open.
+  useEffect(() => {
+    const html = document.documentElement;
+    const before = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => {
+      html.style.overflow = before;
+    };
+  }, []);
+
   useEffect(() => {
     let live = true;
     Promise.all([fetchComments(post.id), fetchHighFives(post.id)]).then(([c, f]) => {
@@ -146,7 +156,7 @@ export function PhotoSheet({
         )}
       </header>
 
-      <div className="flex-1 overflow-y-auto">
+      <div className="no-scrollbar flex-1 overflow-y-auto overscroll-contain">
         <div
           className="relative mx-4 aspect-[3/4] touch-pan-y overflow-hidden rounded-3xl bg-card-2"
           onTouchStart={pager ? (e) => (swipeX.current = e.touches[0].clientX) : undefined}
