@@ -251,8 +251,16 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   }, [posts.length, urls]);
 
   return (
-    <article className="relative border-b border-line py-5">
+    <article
+      className={cx(
+        "relative",
+        done
+          ? "mx-3 my-4 rounded-[28px] border-2 border-accent bg-[#0c160d] py-4 shadow-[0_0_28px_rgba(125,216,127,0.35)]"
+          : "border-b border-line py-5",
+      )}
+    >
       {burst > 0 && <ConfettiBurst key={burst} />}
+      {done && <div className="mx-5 mb-2.5 text-xs font-bold tracking-[0.14em] text-accent">🏆 SERIES COMPLETE</div>}
       <div className="flex items-center gap-2 px-5">
         <Link href={`/u/${owner.username}`} className="flex flex-1 items-center gap-2">
           <Avatar name={owner.display_name} size={28} />

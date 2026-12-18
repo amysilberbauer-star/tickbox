@@ -24,7 +24,7 @@ const PIECES = Array.from({ length: 46 }, (_, i) => {
 /** A one-off confetti burst from the top right of its (relative) parent. */
 export function ConfettiBurst() {
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" aria-hidden>
+    <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden rounded-[inherit]" aria-hidden>
       {PIECES.map((p, i) => (
         <span
           key={i}
