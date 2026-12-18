@@ -3,6 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useAuth } from "@/lib/auth";
 import { shortDate } from "@/lib/dates";
 import {
@@ -122,7 +123,8 @@ export function PhotoSheet({
 
   const label = series.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number} · ${shortDate(post.local_date)}`;
 
-  return (
+  // Drawn straight into <body>, so a feed post's own layering can't show through it.
+  return createPortal(
     <div className="fixed inset-0 z-50 mx-auto flex max-w-md flex-col bg-black" role="dialog" aria-modal="true" aria-label="Photo">
       <header className="safe-top flex items-center gap-3 px-4 pb-2">
         <button aria-label="Close" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-card-2">
@@ -295,6 +297,7 @@ export function PhotoSheet({
           </button>
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
