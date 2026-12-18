@@ -13,6 +13,7 @@ import { StatsOverlay, totalUpTo } from "./RunStats";
 import { useMyRuns } from "@/lib/strava";
 import { PhotoSheet } from "./PhotoSheet";
 import { GroupFeedCard } from "./GroupFeedCard";
+import { ConfettiBurst } from "./ConfettiBurst";
 import type { Post } from "@/lib/types";
 import { Avatar, ButtonLink, Icon, Spinner, cx } from "./ui";
 
@@ -188,12 +189,16 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   const isMine = owner.id === me;
   const [cheers, setCheers] = useState(item.congrats.map((c) => c.user_id));
   const cheered = cheers.includes(me);
+  // Bumped on each congratulate, so the burst replays.
+  const [burst, setBurst] = useState(0);
   async function toggleCheer() {
     if (cheered) {
       setCheers((c) => c.filter((id) => id !== me));
       await uncongratulate(me, series.id);
     } else {
       setCheers((c) => [...c, me]);
+      setBurst((n) => n + 1);
+      setTimeout(() => setBurst(0), 2200);
       await congratulate(series.id).catch(() => setCheers((c) => c.filter((id) => id !== me)));
     }
   }
@@ -246,7 +251,8 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   }, [posts.length, urls]);
 
   return (
-    <article className="border-b border-line py-5">
+    <article className="relative border-b border-line py-5">
+      {burst > 0 && <ConfettiBurst key={burst} />}
       <div className="flex items-center gap-2 px-5">
         <Link href={`/u/${owner.username}`} className="flex flex-1 items-center gap-2">
           <Avatar name={owner.display_name} size={28} />

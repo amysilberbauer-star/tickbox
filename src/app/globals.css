@@ -92,3 +92,17 @@ input::-ms-reveal {
   z-index: 50;
   pointer-events: none;
 }
+
+/* Congratulate burst: pieces fly up and out, then fall across the post. */
+@keyframes confetti-burst {
+  0% { transform: translate(0, 0) rotate(0deg) scale(0.4); opacity: 1; }
+  25% { transform: translate(calc(var(--dx) * 0.55), var(--up)) rotate(calc(var(--spin) * 0.3)) scale(1); opacity: 1; }
+  75% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--spin)) scale(1); opacity: 0; }
+}
+.confetti-burst {
+  animation: confetti-burst 2s cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .confetti-burst { display: none; }
+}
