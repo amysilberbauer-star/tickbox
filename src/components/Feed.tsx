@@ -253,14 +253,17 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
   return (
     <article
       className={cx(
-        "relative",
-        done
-          ? "mx-3 my-4 rounded-[28px] border-2 border-accent bg-[#0c160d] py-4 shadow-[0_0_28px_rgba(125,216,127,0.35)]"
-          : "border-b border-line py-5",
+        "relative isolate border-b border-line py-5",
+        done && "overflow-hidden bg-[radial-gradient(120%_70%_at_50%_0%,rgba(125,216,127,0.28),transparent_70%)]",
       )}
     >
+      {done && <SpotlightConfetti />}
       {burst > 0 && <ConfettiBurst key={burst} />}
-      {done && <div className="mx-5 mb-2.5 text-xs font-bold tracking-[0.14em] text-accent">🏆 SERIES COMPLETE</div>}
+      {done && (
+        <div className="mx-5 mb-3 inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[13px] font-bold text-black">
+          🏆 Finished · {posts.length} of {series.total_days}
+        </div>
+      )}
       <div className="flex items-center gap-2 px-5">
         <Link href={`/u/${owner.username}`} className="flex flex-1 items-center gap-2">
           <Avatar name={owner.display_name} size={28} />
@@ -421,6 +424,29 @@ export function FeedCard({ item, me }: { item: Item; me: string }) {
         />
       )}
     </article>
+  );
+}
+
+const SPOT_COLORS = ["var(--color-accent)", "#ffffff", "#FFD60A", "#5AC8FA", "#FF8FA3"];
+/** Still confetti scattered behind a finished series' post. */
+function SpotlightConfetti() {
+  return (
+    <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden>
+      {Array.from({ length: 26 }, (_, i) => (
+        <span
+          key={i}
+          className="absolute rounded-[2px] opacity-70"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            top: `${(i * 53) % 34}%`,
+            width: 5 + (i % 3) * 2,
+            height: i % 4 ? 10 : 5,
+            background: SPOT_COLORS[i % SPOT_COLORS.length],
+            transform: `rotate(${i * 47}deg)`,
+          }}
+        />
+      ))}
+    </div>
   );
 }
 
