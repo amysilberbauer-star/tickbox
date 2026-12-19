@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useSeries } from "@/lib/data";
 import type { Post, Profile, Series } from "@/lib/types";
@@ -43,6 +43,19 @@ function SeriesDetail() {
   const [open, setOpen] = useState<Post | null>(null);
   const [owner, setOwner] = useState<Profile | null>(null);
   const ownerId = series?.user_id;
+  // A notification can link straight to one photo (?photo=<post id>): open it once the posts load.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || posts.length === 0) return;
+    const wanted = new URLSearchParams(window.location.search).get("photo");
+    if (!wanted) return;
+    openedFromLink.current = true;
+    const post = posts.find((x) => x.id === wanted);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (post) setOpen(post);
+    // Drop the parameter so a refresh or back doesn't pop the photo open again.
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+  }, [posts]);
   useEffect(() => {
     if (!ownerId) return;
     fetchProfiles([ownerId]).then((m) => setOwner(m.get(ownerId) ?? null));

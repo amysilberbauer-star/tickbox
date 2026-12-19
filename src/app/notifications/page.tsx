@@ -90,7 +90,7 @@ function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }
       text = <>gave you a high five 🙌</>;
       if (seriesName && post)
         sub = `${seriesName} · ${series?.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number}`}`;
-      if (n.series_id) href = `/series/${n.series_id}`;
+      if (n.series_id) href = `/series/${n.series_id}${n.post_id ? `?photo=${n.post_id}` : ""}`;
       break;
     case "congrats":
       text = <>congratulated you on finishing {seriesName ?? "your series"} 🎉</>;
@@ -100,7 +100,7 @@ function Row({ n, actor, data }: { n: Notification; actor: Profile; data: Data }
       text = <>commented: {n.preview}</>;
       if (seriesName && post)
         sub = `${seriesName} · ${series?.frequency === "weekly" ? shortDate(post.local_date) : `Day ${post.day_number}`}`;
-      if (n.series_id) href = `/series/${n.series_id}`;
+      if (n.series_id) href = `/series/${n.series_id}${n.post_id ? `?photo=${n.post_id}` : ""}`;
       break;
     case "group_post":
       text = <>posted {n.preview ?? "a photo"} 💪</>;
